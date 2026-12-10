@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>منصة الحصص الاحتياطية</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.0.0-beta20/dist/css/tabler.rtl.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<style>
+  :root{--tblr-font-sans-serif:'Tajawal',system-ui,sans-serif;--brand:#1f6f5c;--brand2:#2a9d82}
+  body{font-family:'Tajawal',system-ui,sans-serif;background:#f3f5f9}
+  .brandbar{background:linear-gradient(120deg,var(--brand),var(--brand2));color:#fff}
+  .brandbar .nav-link{color:rgba(255,255,255,.8);border-radius:10px;padding:.5rem .9rem;font-weight:500}
+  .brandbar .nav-link.active,.brandbar .nav-link:hover{background:rgba(255,255,255,.18);color:#fff}
+  .card{border-radius:14px;border:0;box-shadow:0 1px 3px rgba(16,24,40,.06),0 1px 2px rgba(16,24,40,.04)}
+  .stat{font-size:1.9rem;font-weight:800;line-height:1}
+  .view{display:none}.view.active{display:block}
+  .slot-unassigned{background:#fff1f1}
+  .tt-grid input{min-width:58px;text-align:center;padding:.3rem}
+  .tt-grid td,.tt-grid th{padding:.25rem;text-align:center;vertical-align:middle}
+  .mdl{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:1050;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:2rem 1rem}
+  .mdl.hidden{display:none}
+  .mdl-box{background:#fff;border-radius:16px;max-width:900px;width:100%;padding:1.5rem}
+  #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:2000;display:none}
+  .bar{height:8px;border-radius:6px;background:var(--brand2)}
+  .demo-banner{background:#fff7e6;border-bottom:1px solid #ffd591;font-size:.9rem}
+  /* export sheet */
+  #exportSheet{position:fixed;left:-10000px;top:0;width:794px;background:#fff;padding:36px 40px;font-family:'Tajawal',sans-serif;color:#111}
+  #exportSheet h1{font-size:26px;margin:0 0 4px;font-weight:800;color:var(--brand)}
+  #exportSheet table{width:100%;border-collapse:collapse;font-size:17px;margin-top:16px}
+  #exportSheet th{background:var(--brand);color:#fff;padding:10px;border:1px solid var(--brand)}
+  #exportSheet td{padding:9px 10px;border:1px solid #cfd8dc;text-align:center}
+  #exportSheet tr:nth-child(even) td{background:#f3f8f6}
+  .login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--brand),var(--brand2))}
+</style>
+</head>
+<body>
+
+<!-- Login -->
+<div id="loginScreen" class="login-wrap" style="display:none">
+  <div class="card p-4" style="width:380px">
+    <div class="text-center mb-3"><i class="ti ti-calendar-repeat" style="font-size:44px;color:var(--brand)"></i>
+      <h2 class="mt-2 mb-0">منصة الحصص الاحتياطية</h2><div class="text-secondary">اعتماد الجهاز</div></div>
+    <div id="deviceMsg" class="text-center"></div>
+  </div>
+</div>
+
+<!-- App -->
+<div id="app" style="display:none">
+  <div id="demoBanner" class="demo-banner px-3 py-2 text-center" style="display:none">
+    <i class="ti ti-info-circle"></i> وضع تجريبي: البيانات محفوظة في هذا المتصفح فقط. ضع إعدادات Firebase في الملف لحفظها على السحابة.
+  </div>
+  <header class="brandbar">
+    <div class="container-xl py-3 d-flex flex-wrap align-items-center gap-3">
+      <div class="d-flex align-items-center gap-2 me-auto">
+        <i class="ti ti-calendar-repeat" style="font-size:30px"></i>
+        <div><div class="fw-bold fs-3" id="hdrSchool">منصة الحصص الاحتياطية</div><div class="small opacity-75">إدارة حصص الاحتياط</div></div>
+      </div>
+      <nav class="d-flex flex-wrap gap-1" id="nav">
+        <a class="nav-link active" data-view="today" href="#today"><i class="ti ti-layout-dashboard"></i> اليوم</a>
+        <a class="nav-link" data-view="teachers" href="#teachers"><i class="ti ti-users"></i> المعلمون والجدول</a>
+        <a class="nav-link" data-view="history" href="#history"><i class="ti ti-history"></i> السجل</a>
+        <a class="nav-link" data-view="stats" href="#stats"><i class="ti ti-chart-bar"></i> الإحصاءات</a>
+        <a class="nav-link" data-view="settings" href="#settings"><i class="ti ti-settings"></i> الإعدادات</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container-xl py-4">
+    <section id="view-today" class="view active"></section>
+    <section id="view-teachers" class="view"></section>
+    <section id="view-history" class="view"></section>
+    <section id="view-stats" class="view"></section>
+    <section id="view-settings" class="view"></section>
+  </main>
+</div>
+
+<div id="modal" class="mdl hidden"><div class="mdl-box" id="modalBox"></div></div>
+<div id="toast" class="alert alert-success shadow mb-0"></div>
+<div id="exportSheet"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+/* =====================================================
+   1) إعدادات Firebase — الصق إعدادات مشروعك هنا.
+   اتركها فارغة للعمل في الوضع التجريبي (حفظ محلي).
+   ===================================================== */
+const FIREBASE_CONFIG = {
+  apiKey: "",
+  authDomain: "",
+  projectId: "",
+  storageBucket: "",
+  messagingSenderId: "",
+  appId: ""
+};
+
+/* ================= ثوابت وأدوات ================= */
+const DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس'];
+const LS_KEY = 'ihtiyat_v1';
+const REASONS = ['مرضية','طارئة','دورة / ورشة','مهمة رسمية','أخرى'];
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const pad = n => String(n).padStart(2, '0');
+const dstr = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const todayStr = () => dstr(new Date());
+const weekday = s => { const g = parseD(s).getDay(); return g <= 4 ? g : -1; };
+const arDate = s => parseD(s).toLocaleDateString('ar-OM-u-ca-gregory-nu-latn', {weekday:'long', year:'numeric', month:'long', day:'numeric'});
+function weekDates(s){ const d = parseD(s), g = d.getDay(); const sun = new Date(d); sun.setDate(d.getDate() - g);
+  return [0,1,2,3,4].map(i => { const x = new Date(sun); x.setDate(sun.getDate() + i); return dstr(x); }); }
+const P = () => Number(S.settings.periods) || 7;
+const classList = () => String(S.settings.classes || '').split(/[,،\s]+/).map(x => x.trim()).filter(Boolean);
+const T = id => S.teachers.find(t => t.id === id);
+const tName = id => (T(id) || {}).name || '—';
+const emptyTT = () => DAYS.map(() => Array(P()).fill(''));
+function toast(msg, type = 'success'){ const t = $('#toast'); t.className = 'alert alert-' + type + ' shadow mb-0'; t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 2600); }
+
+function defaultSettings(){ return { schoolName: 'مدرسة ضرار بن الخطاب للبنين', principal: '', periods: 7, maxDaily: 2, maxWeekly: 6,
+  classes: '5/1, 5/2, 5/3, 5/4, 6/1, 6/2, 6/3, 6/4, 7/1, 7/2, 7/3, 7/4' }; }
+let S = { settings: defaultSettings(), teachers: [], days: {} };
+let currentDate = todayStr();
+
+/* ================= طبقة التخزين ================= */
+function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+const serT = t => ({ name: t.name, subject: t.subject || '', exempt: !!t.exempt, tt: Object.fromEntries(t.tt.map((r, i) => [String(i), r])) });
+const deserT = (id, d) => ({ id, name: d.name, subject: d.subject || '', exempt: !!d.exempt, tt: DAYS.map((_, i) => normRow((d.tt || {})[String(i)])) });
+function normRow(r){ const a = Array.isArray(r) ? r.slice(0, P()) : []; while (a.length < P()) a.push(''); return a.map(x => String(x || '').trim()); }
+
+const Store = {
+  mode: 'local', db: null,
+  async init(){
+    if (!FIREBASE_CONFIG.apiKey){ this.mode = 'local'; this.loadLocal(); return; }
+    const base = 'https://cdn.jsdelivr.net/npm/firebase@10.12.2/';
+    await loadScript(base + 'firebase-app-compat.js');
+    await loadScript(base + 'firebase-auth-compat.js');
+    await loadScript(base + 'firebase-firestore-compat.js');
+    firebase.initializeApp(FIREBASE_CONFIG);
+    this.db = firebase.firestore(); this.mode = 'firebase';
+  },
+  loadLocal(){
+    try { const raw = localStorage.getItem(LS_KEY); if (raw){ const d = JSON.parse(raw); S = { settings: { ...defaultSettings(), ...d.settings }, teachers: d.teachers || [], days: d.days || {} }; } } catch(e){}
+    S.teachers.forEach(t => t.tt = DAYS.map((_, i) => normRow((t.tt || [])[i])));
+  },
+  saveLocal(){ try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch(e){ toast('تعذر الحفظ المحلي', 'danger'); } },
+  async loadCloud(){
+    const db = this.db;
+    const st = await db.doc('meta/settings').get();
+    S.settings = { ...defaultSettings(), ...(st.exists ? st.data() : {}) };
+    S.teachers = (await db.collection('teachers').get()).docs.map(d => deserT(d.id, d.data()));
+    S.days = {}; (await db.collection('days').get()).docs.forEach(d => S.days[d.id] = d.data());
+  },
+  async saveSettings(){ if (this.mode === 'local') return this.saveLocal(); await this.db.doc('meta/settings').set(S.settings); },
+  async saveTeacher(t){ if (this.mode === 'local') return this.saveLocal(); await this.db.collection('teachers').doc(t.id).set(serT(t)); },
+  async deleteTeacher(id){ if (this.mode === 'local') return this.saveLocal(); await this.db.collection('teachers').doc(id).delete(); },
+  async saveDay(date){ if (this.mode === 'local') return this.saveLocal();
+    const ref = this.db.collection('days').doc(date); if (S.days[date]) await ref.set(S.days[date]); else await ref.delete(); },
+  async replaceAll(){ // يستخدم بعد الاستيراد أو البيانات التجريبية
+    if (this.mode === 'local') return this.saveLocal();
+    const db = this.db; const ops = [];
+    (await db.collection('teachers').get()).docs.forEach(d => ops.push(b => b.delete(d.ref)));
+    (await db.collection('days').get()).docs.forEach(d => ops.push(b => b.delete(d.ref)));
+    ops.push(b => b.set(db.doc('meta/settings'), S.settings));
+    S.teachers.forEach(t => ops.push(b => b.set(db.collection('teachers').doc(t.id), serT(t))));
+    Object.values(S.days).forEach(d => ops.push(b => b.set(db.collection('days').doc(d.date), d)));
+    for (let i = 0; i < ops.length; i += 400){ const b = db.batch(); ops.slice(i, i + 400).forEach(f => f(b)); await b.commit(); }
+  }
+};
+async function persist(fn){ try { await fn(); } catch(e){ console.error(e); toast('خطأ في الحفظ: ' + e.message, 'danger'); } }
+
+/* ================= منطق التوزيع ================= */
+function getDay(date){ return S.days[date] ? JSON.parse(JSON.stringify(S.days[date])) : { date, absences: [], slots: [] }; }
+const isAbsentAt = (day, tid, p) => day.absences.some(a => a.tid === tid && p >= a.from && p <= a.to);
+
+function rebuildSlots(day){
+  const w = weekday(day.date); if (w < 0){ day.slots = []; return; }
+  const need = [];
+  day.absences.forEach(a => { const t = T(a.tid); if (!t) return;
+    for (let p = a.from; p <= a.to; p++){ const c = t.tt[w][p - 1]; if (c) need.push({ period: p, cls: c, absentId: a.tid }); } });
+  day.slots = need.map(n => { const o = day.slots.find(s => s.period === n.period && s.absentId === n.absentId);
+    return o ? { ...n, subId: o.subId, manual: o.manual } : { ...n, subId: null, manual: false }; })
+    .sort((a, b) => a.period - b.period || a.cls.localeCompare(b.cls));
+  day.slots.forEach(s => { if (s.subId && (isAbsentAt(day, s.subId, s.period) || !T(s.subId))){ s.subId = null; s.manual = false; } });
+}
+function weekBase(date){ const c = {};
+  weekDates(date).forEach(ds => { if (ds === date || !S.days[ds]) return; S.days[ds].slots.forEach(s => { if (s.subId) c[s.subId] = (c[s.subId] || 0) + 1; }); });
+  return c; }
+/* ترتيب المرشحين: 1) فراغ (شرط) 2) أقل احتياط هذا الأسبوع 3) يدرّس نفس الصف */
+function rank(day, slot, base){
+  const w = weekday(day.date), p = slot.period, st = S.settings;
+  return S.teachers.filter(t => t.id !== slot.absentId && !isAbsentAt(day, t.id, p) && !t.tt[w][p - 1]
+      && !day.slots.some(s => s !== slot && s.period === p && s.subId === t.id))
+    .map(t => {
+      const daily = day.slots.filter(s => s !== slot && s.subId === t.id).length;
+      const weekly = (base[t.id] || 0) + daily;
+      const row = t.tt[w]; const own = row.filter(Boolean).length;
+      const same = t.tt.some(r => r.includes(slot.cls));
+      const between = !!(row[p - 2] && row[p]);
+      const ok = !t.exempt && daily < Number(st.maxDaily) && weekly < Number(st.maxWeekly);
+      const score = weekly * 10 + daily * 6 + (same ? 0 : 12) + own + (between ? 3 : 0);
+      return { t, daily, weekly, own, same, ok, score };
+    }).sort((a, b) => (b.ok - a.ok) || (a.score - b.score));
+}
+function autoAssign(day, full){
+  const base = weekBase(day.date);
+  if (full) day.slots.forEach(s => { if (!s.manual) s.subId = null; });
+  const todo = day.slots.filter(s => !s.manual && !s.subId)
+    .map(s => ({ s, n: rank(day, s, base).filter(c => c.ok).length })).sort((a, b) => a.n - b.n).map(x => x.s);
+  todo.forEach(s => { const c = rank(day, s, base).find(c => c.ok); s.subId = c ? c.t.id : null; });
+}
+async function commitDay(day){
+  if (!day.absences.length) delete S.days[day.date]; else S.days[day.date] = day;
+  await persist(() => Store.saveDay(day.date)); renderToday();
+}
+
+/* ================= واجهة: اليوم ================= */
+function renderToday(){
+  const day = getDay(currentDate), w = weekday(currentDate);
+  const absentIds = day.absences.map(a => a.tid);
+  const assigned = day.slots.filter(s => s.subId).length, un = day.slots.length - assigned;
+  const pOpts = sel => Array.from({ length: P() }, (_, i) => `<option value="${i + 1}" ${sel === i + 1 ? 'selected' : ''}>الحصة ${i + 1}</option>`).join('');
+  const base = weekBase(currentDate);
+  const tOpts = S.teachers.filter(t => !absentIds.includes(t.id)).sort((a, b) => a.name.localeCompare(b.name, 'ar'))
+    .map(t => `<option value="${t.id}">${esc(t.name)}${t.subject ? ' — ' + esc(t.subject) : ''}</option>`).join('');
+
+  $('#view-today').innerHTML = `
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h2 class="m-0 me-auto">${arDate(currentDate)}</h2>
+    <button class="btn btn-icon" onclick="shiftDate(-1)" title="اليوم السابق"><i class="ti ti-chevron-right"></i></button>
+    <input type="date" class="form-control" style="width:170px" value="${currentDate}" onchange="setDate(this.value)">
+    <button class="btn btn-icon" onclick="shiftDate(1)" title="اليوم التالي"><i class="ti ti-chevron-left"></i></button>
+    <button class="btn" onclick="setDate(todayStr())">اليوم</button>
+  </div>
+  ${!S.teachers.length ? `<div class="alert alert-info">ابدأ بإدخال المعلمين وجداولهم من صفحة <a href="#teachers">المعلمون والجدول</a>، أو جرّب <a href="#settings">البيانات التجريبية</a>.</div>` : ''}
+  ${w < 0 ? `<div class="alert alert-warning">هذا اليوم عطلة نهاية الأسبوع.</div>` : `
+  <div class="row g-3 mb-3">
+    ${[['المعلمون الغائبون', day.absences.length, 'ti-user-off', '#64748b'], ['حصص تحتاج بديلاً', day.slots.length, 'ti-clock', '#0ea5e9'],
+       ['حصص مُسندة', assigned, 'ti-circle-check', '#16a34a'], ['غير مُسندة', un, 'ti-alert-triangle', un ? '#dc2626' : '#94a3b8']]
+      .map(([l, v, i, c]) => `<div class="col-6 col-lg-3"><div class="card p-3"><div class="d-flex align-items-center gap-3">
+        <i class="ti ${i}" style="font-size:32px;color:${c}"></i><div><div class="stat" style="color:${c}">${v}</div><div class="text-secondary">${l}</div></div></div></div></div>`).join('')}
+  </div>
+  <div class="row g-3">
+    <div class="col-lg-4">
+      <div class="card"><div class="card-header"><h3 class="card-title"><i class="ti ti-user-minus"></i> الغياب</h3></div>
+        <div class="card-body">
+          <label class="form-label">المعلم الغائب</label>
+          <select id="absT" class="form-select mb-2"><option value="">اختر المعلم…</option>${tOpts}</select>
+          <div class="row g-2 mb-2"><div class="col"><label class="form-label">من</label><select id="absFrom" class="form-select">${pOpts(1)}</select></div>
+            <div class="col"><label class="form-label">إلى</label><select id="absTo" class="form-select">${pOpts(P())}</select></div></div>
+          <label class="form-label">السبب</label>
+          <select id="absReason" class="form-select mb-3">${REASONS.map(r => `<option>${r}</option>`).join('')}</select>
+          <button class="btn btn-primary w-100" style="background:var(--brand);border-color:var(--brand)" onclick="addAbsence()"><i class="ti ti-plus"></i> إضافة غياب</button>
+        </div>
+        <div class="list-group list-group-flush">
+          ${day.absences.map((a, i) => `<div class="list-group-item d-flex align-items-center gap-2">
+            <div class="me-auto"><div class="fw-bold">${esc(tName(a.tid))}</div>
+            <div class="small text-secondary">${a.from === 1 && a.to === P() ? 'اليوم كاملاً' : `من الحصة ${a.from} إلى ${a.to}`} · ${esc(a.reason || '')}</div></div>
+            <button class="btn btn-sm btn-ghost-danger btn-icon" onclick="removeAbsence(${i})" title="حذف"><i class="ti ti-trash"></i></button></div>`).join('')
+            || '<div class="list-group-item text-secondary text-center">لا يوجد غياب مسجّل لهذا اليوم</div>'}
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-8">
+      <div class="card"><div class="card-header flex-wrap gap-2"><h3 class="card-title me-auto"><i class="ti ti-arrows-exchange"></i> جدول الاحتياط</h3>
+        <button class="btn btn-sm" onclick="redistribute()" ${!day.slots.length ? 'disabled' : ''}><i class="ti ti-refresh"></i> إعادة التوزيع التلقائي</button>
+        <button class="btn btn-sm" onclick="resetManual()" ${!day.slots.some(s => s.manual) ? 'disabled' : ''}><i class="ti ti-eraser"></i> إلغاء التعديلات اليدوية</button></div>
+        <div class="table-responsive"><table class="table table-vcenter card-table">
+          <thead><tr><th>الحصة</th><th>الصف</th><th>المعلم الغائب</th><th style="min-width:230px">المعلم البديل</th><th>الحالة</th></tr></thead>
+          <tbody>${day.slots.map((s, i) => {
+            const cands = rank(day, s, base);
+            const opts = cands.map(c => `<option value="${c.t.id}" ${s.subId === c.t.id ? 'selected' : ''}>${c.ok ? '' : '⚠ '}${esc(c.t.name)} (أسبوع: ${c.weekly}${c.same ? '، يدرّس الصف' : ''}${c.t.exempt ? '، معفى' : ''})</option>`).join('');
+            const st = !s.subId ? '<span class="badge bg-red-lt">غير مُسند</span>' : s.manual ? '<span class="badge bg-orange-lt">يدوي</span>' : '<span class="badge bg-green-lt">تلقائي</span>';
+            return `<tr class="${!s.subId ? 'slot-unassigned' : ''}"><td class="fw-bold">${s.period}</td><td><span class="badge bg-blue-lt fs-5">${esc(s.cls)}</span></td>
+              <td>${esc(tName(s.absentId))}</td>
+              <td><select class="form-select form-select-sm" onchange="setSub(${i}, this.value)"><option value="">— غير مُسند —</option>${opts}</select></td><td>${st}</td></tr>`;
+          }).join('') || '<tr><td colspan="5" class="text-center text-secondary py-4">أضف المعلمين الغائبين وستظهر حصصهم هنا موزعة تلقائياً</td></tr>'}</tbody>
+        </table></div>
+        <div class="card-footer d-flex flex-wrap gap-2">
+          <button class="btn btn-success" onclick="shareExport('png')" ${!day.slots.length ? 'disabled' : ''}><i class="ti ti-brand-whatsapp"></i> مشاركة صورة</button>
+          <button class="btn btn-outline-success" onclick="shareExport('pdf')" ${!day.slots.length ? 'disabled' : ''}><i class="ti ti-file-type-pdf"></i> مشاركة PDF</button>
+          <button class="btn" onclick="copyText()" ${!day.slots.length ? 'disabled' : ''}><i class="ti ti-copy"></i> نسخ كنص</button>
+          <span class="small text-secondary align-self-center ms-auto">⚠ = يتجاوز حد الاحتياط أو معفى (يمكن اختياره يدوياً)</span>
+        </div>
+      </div>
+    </div>
+  </div>`}`;
+}
+function setDate(v){ if (v){ currentDate = v; renderToday(); } }
+function shiftDate(n){ const d = parseD(currentDate); do { d.setDate(d.getDate() + n); } while (d.getDay() > 4); setDate(dstr(d)); }
+async function addAbsence(){
+  const tid = $('#absT').value, from = +$('#absFrom').value, to = +$('#absTo').value, reason = $('#absReason').value;
+  if (!tid) return toast('اختر المعلم أولاً', 'warning');
+  if (from > to) return toast('حصة البداية بعد حصة النهاية', 'warning');
+  const day = getDay(currentDate); day.absences.push({ tid, from, to, reason });
+  rebuildSlots(day); autoAssign(day, false); await commitDay(day);
+}
+async function removeAbsence(i){ const day = getDay(currentDate); day.absences.splice(i, 1); rebuildSlots(day); autoAssign(day, false); await commitDay(day); }
+async function setSub(i, v){ const day = getDay(currentDate); day.slots[i].subId = v || null; day.slots[i].manual = true; await commitDay(day); }
+async function redistribute(){ const day = getDay(currentDate); rebuildSlots(day); autoAssign(day, true); await commitDay(day); toast('تمت إعادة التوزيع'); }
+async function resetManual(){ const day = getDay(currentDate); day.slots.forEach(s => s.manual = false); rebuildSlots(day); autoAssign(day, true); await commitDay(day); }
+
+/* ================= التصدير والمشاركة ================= */
+function buildSheet(day){
+  const st = S.settings;
+  $('#exportSheet').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid var(--brand);padding-bottom:12px">
+      <div><h1>${esc(st.schoolName)}</h1><div style="font-size:20px;font-weight:700">جدول حصص الاحتياط</div></div>
+      <div style="font-size:18px;text-align:left">${arDate(day.date)}</div></div>
+    <table><thead><tr><th style="width:80px">الحصة</th><th style="width:90px">الصف</th><th>المعلم البديل</th><th>بدلاً عن</th></tr></thead>
+    <tbody>${day.slots.map(s => `<tr><td><b>${s.period}</b></td><td><b>${esc(s.cls)}</b></td>
+      <td style="font-weight:700">${s.subId ? esc(tName(s.subId)) : '<span style="color:#c00">لم يُحدد</span>'}</td><td>${esc(tName(s.absentId))}</td></tr>`).join('')}</tbody></table>
+    <div style="display:flex;justify-content:space-between;margin-top:40px;font-size:17px">
+      <div>عدد الحصص: ${day.slots.length}</div><div>مدير المدرسة: ${esc(st.principal) || '.....................'}</div></div>`;
+  return $('#exportSheet');
+}
+async function renderCanvas(){
+  if (!window.html2canvas) throw new Error('مكتبة التصدير لم تُحمّل');
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  return html2canvas(buildSheet(getDay(currentDate)), { scale: 2, backgroundColor: '#fff' });
+}
+async function shareExport(kind){
+  try {
+    const canvas = await renderCanvas(); let blob, name;
+    if (kind === 'png'){ blob = await new Promise(r => canvas.toBlob(r, 'image/png')); name = `احتياط-${currentDate}.png`; }
+    else { const { jsPDF } = window.jspdf; const pdf = new jsPDF('p', 'mm', 'a4');
+      const pw = 190, ph = canvas.height * pw / canvas.width; const h = Math.min(ph, 277), wpx = h === ph ? pw : pw * 277 / ph;
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (210 - wpx) / 2, 10, wpx, h); blob = pdf.output('blob'); name = `احتياط-${currentDate}.pdf`; }
+    const file = new File([blob], name, { type: blob.type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })){
+      await navigator.share({ files: [file], title: 'جدول حصص الاحتياط' });
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+      toast('تم تنزيل الملف — أرسله إلى مجموعة المدرسة');
+    }
+  } catch(e){ if (e.name !== 'AbortError') toast('تعذر التصدير: ' + e.message, 'danger'); }
+}
+async function copyText(){
+  const day = getDay(currentDate); let txt = `📋 *جدول حصص الاحتياط*\n${S.settings.schoolName}\n${arDate(currentDate)}\n`;
+  let last = 0; day.slots.forEach(s => { if (s.period !== last){ txt += `\n*الحصة ${s.period}:*\n`; last = s.period; }
+    txt += `• ${s.cls} — ${s.subId ? 'أ. ' + tName(s.subId) : 'لم يُحدد'} (بدلاً عن أ. ${tName(s.absentId)})\n`; });
+  try { await navigator.clipboard.writeText(txt); toast('تم نسخ النص — الصقه في الواتساب'); }
+  catch(e){ openModal(`<h3>انسخ النص</h3><textarea class="form-control" rows="14">${esc(txt)}</textarea><div class="mt-3 text-end"><button class="btn" onclick="closeModal()">إغلاق</button></div>`); }
+}
+
+/* ================= واجهة: المعلمون ================= */
+function renderTeachers(){
+  const list = [...S.teachers].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  $('#view-teachers').innerHTML = `
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3"><h2 class="m-0 me-auto">المعلمون والجدول (${list.length})</h2>
+    <input class="form-control" style="width:220px" placeholder="بحث…" oninput="filterTeachers(this.value)">
+    <button class="btn btn-primary" style="background:var(--brand);border-color:var(--brand)" onclick="editTeacher()"><i class="ti ti-plus"></i> إضافة معلم</button></div>
+  <div class="card"><div class="table-responsive"><table class="table table-vcenter card-table" id="tTable">
+    <thead><tr><th>المعلم</th><th>المادة</th><th>حصص الأسبوع</th><th>الصفوف</th><th>الحالة</th><th></th></tr></thead>
+    <tbody>${list.map(t => { const cls = [...new Set(t.tt.flat().filter(Boolean))].sort();
+      return `<tr data-name="${esc(t.name)}"><td class="fw-bold">${esc(t.name)}</td><td>${esc(t.subject)}</td><td>${t.tt.flat().filter(Boolean).length}</td>
+      <td>${cls.map(c => `<span class="badge bg-blue-lt me-1">${esc(c)}</span>`).join('')}</td>
+      <td>${t.exempt ? '<span class="badge bg-yellow-lt">معفى من الاحتياط</span>' : ''}</td>
+      <td class="text-end text-nowrap"><button class="btn btn-sm" onclick="editTeacher('${t.id}')"><i class="ti ti-edit"></i> تعديل</button>
+      <button class="btn btn-sm btn-ghost-danger btn-icon" onclick="delTeacher('${t.id}')"><i class="ti ti-trash"></i></button></td></tr>`; }).join('')
+      || '<tr><td colspan="6" class="text-center text-secondary py-4">لا يوجد معلمون بعد. أضفهم يدوياً أو استورد الجدول من Excel في الإعدادات.</td></tr>'}</tbody></table></div></div>`;
+}
+function filterTeachers(q){ document.querySelectorAll('#tTable tbody tr[data-name]').forEach(r => r.style.display = r.dataset.name.includes(q) ? '' : 'none'); }
+function editTeacher(id){
+  const t = id ? JSON.parse(JSON.stringify(T(id))) : { id: uid(), name: '', subject: '', exempt: false, tt: emptyTT() };
+  openModal(`<h3 class="mb-3">${id ? 'تعديل معلم' : 'إضافة معلم'}</h3>
+    <div class="row g-2 mb-3"><div class="col-md-5"><label class="form-label">الاسم</label><input id="tnName" class="form-control" value="${esc(t.name)}"></div>
+      <div class="col-md-4"><label class="form-label">المادة</label><input id="tnSubj" class="form-control" value="${esc(t.subject)}"></div>
+      <div class="col-md-3 d-flex align-items-end"><label class="form-check"><input id="tnEx" type="checkbox" class="form-check-input" ${t.exempt ? 'checked' : ''}><span class="form-check-label">معفى من الاحتياط</span></label></div></div>
+    <label class="form-label">الجدول الأسبوعي <span class="text-secondary small">(اكتب الصف في خانة الحصة، واتركها فارغة إذا كانت فراغاً)</span></label>
+    <datalist id="clsList">${classList().map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <div class="table-responsive"><table class="table table-bordered tt-grid"><thead><tr><th></th>${Array.from({ length: P() }, (_, i) => `<th>${i + 1}</th>`).join('')}</tr></thead>
+    <tbody>${DAYS.map((d, di) => `<tr><th>${d}</th>${t.tt[di].map((c, pi) => `<td><input class="form-control form-control-sm" list="clsList" data-d="${di}" data-p="${pi}" value="${esc(c)}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="d-flex gap-2 justify-content-end mt-3"><button class="btn" onclick="closeModal()">إلغاء</button>
+      <button class="btn btn-primary" style="background:var(--brand);border-color:var(--brand)" onclick='saveTeacher(${JSON.stringify(t.id)})'>حفظ</button></div>`);
+  window._editing = t;
+}
+async function saveTeacher(){
+  const t = window._editing; t.name = $('#tnName').value.trim(); t.subject = $('#tnSubj').value.trim(); t.exempt = $('#tnEx').checked;
+  if (!t.name) return toast('اكتب اسم المعلم', 'warning');
+  document.querySelectorAll('.tt-grid input').forEach(i => t.tt[+i.dataset.d][+i.dataset.p] = i.value.trim());
+  // تحقق من التعارض: صف واحد مع معلمين في نفس الحصة
+  const clash = []; t.tt.forEach((r, d) => r.forEach((c, p) => { if (!c) return; const o = S.teachers.find(x => x.id !== t.id && x.tt[d][p] === c); if (o) clash.push(`${DAYS[d]} ح${p + 1}: ${c} مع ${o.name}`); }));
+  if (clash.length && !confirm('تنبيه: يوجد تعارض في الجدول\n' + clash.slice(0, 8).join('\n') + '\n\nهل تريد الحفظ رغم ذلك؟')) return;
+  const i = S.teachers.findIndex(x => x.id === t.id); if (i >= 0) S.teachers[i] = t; else S.teachers.push(t);
+  await persist(() => Store.saveTeacher(t)); closeModal(); renderTeachers(); toast('تم الحفظ');
+}
+async function delTeacher(id){ if (!confirm('حذف المعلم ' + tName(id) + '؟')) return;
+  S.teachers = S.teachers.filter(t => t.id !== id); await persist(() => Store.deleteTeacher(id)); renderTeachers(); }
+
+/* ================= واجهة: السجل ================= */
+function renderHistory(){
+  const days = Object.values(S.days).sort((a, b) => b.date.localeCompare(a.date));
+  $('#view-history').innerHTML = `<h2 class="mb-3">سجل جداول الاحتياط</h2>
+  <div class="card"><div class="table-responsive"><table class="table table-vcenter card-table">
+  <thead><tr><th>التاريخ</th><th>الغائبون</th><th>الحصص</th><th>غير مُسندة</th><th></th></tr></thead>
+  <tbody>${days.map(d => { const un = d.slots.filter(s => !s.subId).length; return `<tr><td class="fw-bold">${arDate(d.date)}</td>
+    <td>${d.absences.map(a => esc(tName(a.tid))).join('، ')}</td><td>${d.slots.length}</td>
+    <td>${un ? `<span class="badge bg-red-lt">${un}</span>` : '<span class="badge bg-green-lt">0</span>'}</td>
+    <td class="text-end"><button class="btn btn-sm" onclick="openDay('${d.date}')">فتح</button></td></tr>`; }).join('')
+    || '<tr><td colspan="5" class="text-center text-secondary py-4">لا توجد سجلات بعد</td></tr>'}</tbody></table></div></div>`;
+}
+function openDay(d){ currentDate = d; location.hash = '#today'; }
+
+/* ================= واجهة: الإحصاءات ================= */
+function renderStats(){
+  const today = todayStr(), wk = weekDates(today), month = today.slice(0, 7);
+  const rows = S.teachers.map(t => { let w = 0, m = 0, all = 0, absD = 0, absP = 0;
+    Object.values(S.days).forEach(d => { const n = d.slots.filter(s => s.subId === t.id).length; all += n; if (wk.includes(d.date)) w += n; if (d.date.startsWith(month)) m += n;
+      if (d.absences.some(a => a.tid === t.id)){ absD++; absP += d.slots.filter(s => s.absentId === t.id).length; } });
+    return { t, w, m, all, absD, absP }; }).sort((a, b) => b.all - a.all);
+  const max = Math.max(1, ...rows.map(r => r.all));
+  const totalSlots = Object.values(S.days).reduce((n, d) => n + d.slots.length, 0);
+  const avg = rows.filter(r => !r.t.exempt).length ? (rows.filter(r => !r.t.exempt).reduce((n, r) => n + r.all, 0) / rows.filter(r => !r.t.exempt).length).toFixed(1) : 0;
+  $('#view-stats').innerHTML = `<div class="d-flex align-items-center mb-3"><h2 class="m-0 me-auto">الإحصاءات</h2>
+    <button class="btn" onclick="exportStats()"><i class="ti ti-file-spreadsheet"></i> تصدير Excel</button></div>
+  <div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="card p-3"><div class="stat">${Object.keys(S.days).length}</div><div class="text-secondary">أيام فيها غياب</div></div></div>
+    <div class="col-md-4"><div class="card p-3"><div class="stat">${totalSlots}</div><div class="text-secondary">إجمالي حصص الاحتياط</div></div></div>
+    <div class="col-md-4"><div class="card p-3"><div class="stat">${avg}</div><div class="text-secondary">متوسط الاحتياط لكل معلم</div></div></div></div>
+  <div class="card"><div class="table-responsive"><table class="table table-vcenter card-table">
+  <thead><tr><th>المعلم</th><th>هذا الأسبوع</th><th>هذا الشهر</th><th style="width:30%">الإجمالي</th><th>أيام الغياب</th><th>حصص غيابه</th></tr></thead>
+  <tbody>${rows.map(r => `<tr><td class="fw-bold">${esc(r.t.name)} ${r.t.exempt ? '<span class="badge bg-yellow-lt">معفى</span>' : ''}</td><td>${r.w}</td><td>${r.m}</td>
+    <td><div class="d-flex align-items-center gap-2"><div class="bar" style="width:${r.all / max * 100}%;min-width:4px"></div><b>${r.all}</b></div></td><td>${r.absD}</td><td>${r.absP}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+function exportStats(){
+  const data = S.teachers.map(t => { let all = 0, absD = 0; Object.values(S.days).forEach(d => { all += d.slots.filter(s => s.subId === t.id).length; if (d.absences.some(a => a.tid === t.id)) absD++; });
+    return { 'المعلم': t.name, 'المادة': t.subject, 'حصص الاحتياط': all, 'أيام الغياب': absD }; });
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'الإحصاءات'); XLSX.writeFile(wb, 'إحصاءات-الاحتياط.xlsx');
+}
+
+/* ================= واجهة: الإعدادات ================= */
+function renderSettings(){
+  const st = S.settings;
+  $('#view-settings').innerHTML = `<h2 class="mb-3">الإعدادات</h2>
+  <div class="row g-3">
+    <div class="col-lg-6"><div class="card"><div class="card-header"><h3 class="card-title">بيانات المدرسة وقواعد التوزيع</h3></div><div class="card-body">
+      <label class="form-label">اسم المدرسة</label><input id="sSchool" class="form-control mb-2" value="${esc(st.schoolName)}">
+      <label class="form-label">اسم مدير المدرسة (يظهر في الجدول المصدَّر)</label><input id="sPrincipal" class="form-control mb-2" value="${esc(st.principal)}">
+      <label class="form-label">الصفوف (افصل بينها بفاصلة)</label><input id="sClasses" class="form-control mb-2" value="${esc(st.classes)}">
+      <div class="row g-2 mb-3">
+        <div class="col"><label class="form-label">عدد الحصص</label><input id="sPeriods" type="number" min="1" max="10" class="form-control" value="${st.periods}"></div>
+        <div class="col"><label class="form-label">أقصى احتياط يومياً</label><input id="sDaily" type="number" min="1" class="form-control" value="${st.maxDaily}"></div>
+        <div class="col"><label class="form-label">أقصى احتياط أسبوعياً</label><input id="sWeekly" type="number" min="1" class="form-control" value="${st.maxWeekly}"></div></div>
+      <button class="btn btn-primary" style="background:var(--brand);border-color:var(--brand)" onclick="saveSettings()">حفظ الإعدادات</button>
+    </div></div></div>
+    <div class="col-lg-6">
+      <div class="card mb-3"><div class="card-header"><h3 class="card-title">استيراد الجدول من Excel</h3></div><div class="card-body">
+        <p class="text-secondary">نزّل القالب، واملأه بجدول المعلمين (صف لكل معلم في كل يوم)، ثم ارفعه هنا. سيُحدَّث المعلمون الموجودون بنفس الاسم.</p>
+        <div class="d-flex flex-wrap gap-2"><button class="btn" onclick="downloadTemplate()"><i class="ti ti-download"></i> تنزيل القالب</button>
+        <label class="btn btn-outline-primary mb-0"><i class="ti ti-upload"></i> رفع ملف Excel<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="importExcel(this.files[0])"></label></div>
+      </div></div>
+      <div class="card mb-3"><div class="card-header"><h3 class="card-title">النسخ الاحتياطي</h3></div><div class="card-body d-flex flex-wrap gap-2">
+        <button class="btn" onclick="backup()"><i class="ti ti-database-export"></i> تنزيل نسخة احتياطية</button>
+        <label class="btn mb-0"><i class="ti ti-database-import"></i> استعادة نسخة<input type="file" accept=".json" hidden onchange="restore(this.files[0])"></label>
+      </div></div>
+      <div class="card"><div class="card-header"><h3 class="card-title">التجربة</h3></div><div class="card-body d-flex flex-wrap gap-2">
+        <button class="btn btn-outline-secondary" onclick="loadSample()"><i class="ti ti-flask"></i> تحميل بيانات تجريبية</button>
+        <button class="btn btn-outline-danger" onclick="wipeAll()"><i class="ti ti-trash"></i> حذف كل البيانات</button>
+        <div class="w-100 small text-secondary mt-1">وضع الحفظ الحالي: <b>${Store.mode === 'firebase' ? 'Firebase (سحابي)' : 'محلي (تجريبي)'}</b></div>
+        ${Store.mode === 'firebase' && firebase.auth().currentUser ? `<div class="w-100 small text-secondary">رمز هذا الجهاز: <code dir="ltr">${firebase.auth().currentUser.uid}</code></div>` : ''}
+      </div></div>
+    </div></div>`;
+}
+async function saveSettings(){
+  Object.assign(S.settings, { schoolName: $('#sSchool').value.trim(), principal: $('#sPrincipal').value.trim(), classes: $('#sClasses').value,
+    periods: Math.max(1, +$('#sPeriods').value || 7), maxDaily: Math.max(1, +$('#sDaily').value || 2), maxWeekly: Math.max(1, +$('#sWeekly').value || 6) });
+  S.teachers.forEach(t => t.tt = t.tt.map(normRow));
+  await persist(() => Store.saveSettings()); if (Store.mode === 'firebase') await persist(() => Promise.all(S.teachers.map(t => Store.saveTeacher(t))));
+  $('#hdrSchool').textContent = S.settings.schoolName; toast('تم حفظ الإعدادات');
+}
+const tplHeader = () => ['المعلم', 'المادة', 'معفى', 'اليوم', ...Array.from({ length: P() }, (_, i) => 'ح' + (i + 1))];
+function downloadTemplate(){
+  const rows = [tplHeader()];
+  const src = S.teachers.length ? S.teachers : [{ name: 'مثال: أحمد سالم', subject: 'English', exempt: false, tt: DAYS.map(() => ['7/1', '', '7/2', '', '', '7/3', ''].slice(0, P())) }];
+  src.forEach(t => DAYS.forEach((d, i) => rows.push([t.name, t.subject, t.exempt ? 'نعم' : '', d, ...t.tt[i]])));
+  const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 22 }, { wch: 14 }, { wch: 6 }, { wch: 10 }];
+  const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; XLSX.utils.book_append_sheet(wb, ws, 'الجدول'); XLSX.writeFile(wb, 'قالب-جدول-المعلمين.xlsx');
+}
+async function importExcel(file){
+  if (!file) return;
+  try {
+    const wb = XLSX.read(await file.arrayBuffer()); const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+    const hdr = rows[0].map(x => String(x).trim()); const iN = hdr.indexOf('المعلم'), iS = hdr.indexOf('المادة'), iE = hdr.indexOf('معفى'), iD = hdr.indexOf('اليوم');
+    if (iN < 0 || iD < 0) throw new Error('القالب يجب أن يحتوي عمودي "المعلم" و"اليوم"');
+    const firstP = hdr.findIndex(h => /^ح\s*1$/.test(h)); if (firstP < 0) throw new Error('لم أجد عمود ح1');
+    let added = 0, updated = 0; const seen = {};
+    rows.slice(1).forEach(r => { const name = String(r[iN]).trim(); const di = DAYS.indexOf(String(r[iD]).trim()); if (!name || di < 0) return;
+      let t = S.teachers.find(x => x.name === name);
+      if (!t){ t = { id: uid(), name, subject: '', exempt: false, tt: emptyTT() }; S.teachers.push(t); added++; } else if (!seen[name]) updated++;
+      if (!seen[name]){ t.tt = emptyTT(); seen[name] = 1; }
+      if (iS >= 0 && r[iS]) t.subject = String(r[iS]).trim(); if (iE >= 0) t.exempt = /نعم|yes|1|true/i.test(String(r[iE]));
+      for (let p = 0; p < P(); p++) t.tt[di][p] = String(r[firstP + p] ?? '').trim(); });
+    await persist(() => Store.replaceAll()); toast(`تم الاستيراد: ${added} معلم جديد، ${updated} محدَّث`); renderSettings();
+  } catch(e){ toast('خطأ في الاستيراد: ' + e.message, 'danger'); }
+}
+function backup(){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' })); a.download = `نسخة-احتياطية-${todayStr()}.json`; a.click(); }
+async function restore(file){ if (!file || !confirm('ستُستبدل كل البيانات الحالية بالنسخة. متابعة؟')) return;
+  try { const d = JSON.parse(await file.text()); S = { settings: { ...defaultSettings(), ...d.settings }, teachers: d.teachers || [], days: d.days || {} };
+    S.teachers.forEach(t => t.tt = DAYS.map((_, i) => normRow((t.tt || [])[i]))); await persist(() => Store.replaceAll()); toast('تمت الاستعادة'); renderSettings(); }
+  catch(e){ toast('ملف غير صالح', 'danger'); } }
+async function wipeAll(){ if (!confirm('حذف كل المعلمين والسجلات نهائياً؟')) return; S.teachers = []; S.days = {}; await persist(() => Store.replaceAll()); toast('تم الحذف'); renderSettings(); }
+async function loadSample(){
+  if (S.teachers.length && !confirm('سيستبدل هذا البيانات الحالية ببيانات تجريبية. متابعة؟')) return;
+  const names = ['أحمد البلوشي','سالم الحارثي','خالد المعمري','محمد الهنائي','سعيد الكندي','يوسف الرواحي','علي الشكيلي','حمد الوهيبي','ناصر العبري','عبدالله السيابي','فهد الغافري','مازن الحوسني','بدر الشامسي','هلال الريامي','زاهر البوسعيدي','ماجد العامري','طلال الجابري','راشد المقبالي','سيف الفارسي','عمر الزدجالي'];
+  const subj = ['العربية','English','الرياضيات','العلوم','الدراسات','التربية الإسلامية','الرياضة','الفنون','تقنية المعلومات','المهارات الحياتية'];
+  const cls = classList(); S.teachers = names.map((n, i) => ({ id: uid(), name: n, subject: subj[i % subj.length], exempt: i === 0, tt: emptyTT() }));
+  const load = {}; cls.forEach(c => DAYS.forEach((_, d) => { for (let p = 0; p < P(); p++){
+    const free = S.teachers.filter(t => !t.tt[d][p] && (load[t.id] || 0) < 22).sort(() => Math.random() - .5);
+    const t = free.find(x => x.tt.some(r => r.includes(c))) && Math.random() < .7 ? free.find(x => x.tt.some(r => r.includes(c))) : free[0];
+    if (t){ t.tt[d][p] = c; load[t.id] = (load[t.id] || 0) + 1; } } }));
+  S.days = {}; await persist(() => Store.replaceAll()); toast('تم تحميل بيانات تجريبية'); location.hash = '#today'; render();
+}
+
+/* ================= نافذة منبثقة وتنقل ================= */
+function openModal(html){ $('#modalBox').innerHTML = html; $('#modal').classList.remove('hidden'); }
+function closeModal(){ $('#modal').classList.add('hidden'); }
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+const renders = { today: renderToday, teachers: renderTeachers, history: renderHistory, stats: renderStats, settings: renderSettings };
+function render(){
+  const v = (location.hash || '#today').slice(1); const view = renders[v] ? v : 'today';
+  document.querySelectorAll('.view').forEach(e => e.classList.toggle('active', e.id === 'view-' + view));
+  document.querySelectorAll('#nav .nav-link[data-view]').forEach(e => e.classList.toggle('active', e.dataset.view === view));
+  $('#hdrSchool').textContent = S.settings.schoolName || 'منصة الحصص الاحتياطية'; renders[view]();
+}
+window.addEventListener('hashchange', render);
+
+/* ================= التشغيل (دخول تلقائي بدون كلمة مرور) =================
+   يدخل كل جهاز تلقائياً بهوية مجهولة (Anonymous). الأجهزة المعتمدة فقط
+   (المضاف رمزها في قواعد Firestore) تستطيع قراءة البيانات وتعديلها. */
+function showApp(){ $('#loginScreen').style.display = 'none'; $('#app').style.display = 'block'; render(); }
+function showDevice(html){ $('#app').style.display = 'none'; $('#loginScreen').style.display = 'flex'; $('#deviceMsg').innerHTML = html; }
+async function copyId(id){ try { await navigator.clipboard.writeText(id); toast('تم نسخ رمز الجهاز'); } catch(e){} }
+(async function start(){
+  try { await Store.init(); } catch(e){ alert('تعذر تحميل Firebase: ' + e.message); }
+  if (Store.mode === 'local'){ $('#demoBanner').style.display = 'block'; showApp(); return; }
+  firebase.auth().onAuthStateChanged(async u => {
+    if (!u){
+      try { await firebase.auth().signInAnonymously(); }
+      catch(e){ showDevice('<div class="text-danger">تعذر الاتصال. تأكد من تفعيل <b>Anonymous</b> في Firebase Authentication.</div>'); }
+      return;
+    }
+    try { await Store.loadCloud(); showApp(); }
+    catch(e){
+      showDevice(`<div class="mb-2">هذا الجهاز غير معتمد بعد.</div>
+        <div class="small text-secondary mb-2">انسخ رمز الجهاز وأضفه إلى قواعد Firestore:</div>
+        <code class="d-block p-2 bg-light rounded mb-2" dir="ltr" style="word-break:break-all">${u.uid}</code>
+        <button class="btn btn-primary w-100" style="background:var(--brand);border-color:var(--brand)" onclick="copyId('${u.uid}')">نسخ رمز الجهاز</button>
+        <button class="btn w-100 mt-2" onclick="location.reload()">تحديث بعد الإضافة</button>`);
+    }
+  });
+})();
+</script>
+</body>
+</html>
