@@ -1,0 +1,17 @@
+rules_version = '2';
+// منصة الحصص الاحتياطية — قواعد الحماية
+// لا يقرأ البيانات أو يعدّلها إلا الأجهزة المعتمدة.
+// لإضافة جهاز: افتح الموقع عليه، وانسخ «رمز هذا الجهاز»، ثم أضفه إلى القائمة أدناه وانشر القواعد.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function approved() {
+      return request.auth != null && request.auth.uid in [
+        // "رمز_الجهاز_الأول",
+      ];
+    }
+    match /meta/settings { allow read, write: if approved(); }
+    match /teachers/{id} { allow read, write: if approved(); }
+    match /days/{date}   { allow read, write: if approved(); }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
