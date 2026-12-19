@@ -6,7 +6,8 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function approved() {
       return request.auth != null && request.auth.uid in [
-        // "رمز_الجهاز_الأول",
+        "2vJqi5h3foSnKWXNtMFgkKre4mW2"  // جهاز محمد (19 ديسمبر 2026)
+        // لجهاز آخر: أضف فاصلة بعد الرمز السابق ثم "رمز_الجهاز_الجديد"
       ];
     }
     match /meta/settings { allow read, write: if approved(); }
