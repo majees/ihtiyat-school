@@ -482,6 +482,7 @@ function renderToday(){
           }).join('') || '<tr><td colspan="5" class="text-center text-secondary py-4">أضف المعلمين الغائبين وستظهر حصصهم هنا موزعة تلقائياً</td></tr>'}</tbody>
         </table></div>
         <div class="card-footer d-flex flex-wrap gap-2">
+          <button class="btn btn-primary" style="background:var(--brand);border-color:var(--brand)" onclick="previewExport()" ${!day.slots.length ? 'disabled' : ''}><i class="ti ti-eye"></i> معاينة وتنزيل</button>
           <button class="btn btn-success" onclick="shareExport('png')" ${!day.slots.length ? 'disabled' : ''}><i class="ti ti-brand-whatsapp"></i> مشاركة صورة</button>
           <button class="btn btn-outline-success" onclick="shareExport('pdf')" ${!day.slots.length ? 'disabled' : ''}><i class="ti ti-file-type-pdf"></i> مشاركة PDF</button>
           <button class="btn" onclick="copyText()" ${!day.slots.length ? 'disabled' : ''}><i class="ti ti-copy"></i> نسخ كنص</button>
@@ -524,18 +525,38 @@ async function renderCanvas(){
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
   return html2canvas(buildSheet(getDay(currentDate)), { scale: 2, backgroundColor: '#fff' });
 }
+async function makeFile(canvas, kind, date){
+  let blob;
+  if (kind === 'png') blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+  else { const { jsPDF } = window.jspdf; const pdf = new jsPDF('p', 'mm', 'a4');
+    const pw = 190, ph = canvas.height * pw / canvas.width; const h = Math.min(ph, 277), wpx = h === ph ? pw : pw * 277 / ph;
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (210 - wpx) / 2, 10, wpx, h, undefined, 'FAST'); blob = pdf.output('blob'); }
+  return new File([blob], `احتياط-${date}.${kind}`, { type: blob.type });
+}
+function saveFile(file){ const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
+// المعاينة: ما تراه هو نفسه ما يُنزَّل
+let preview = null;
+async function previewExport(){
+  try {
+    const canvas = await renderCanvas(); preview = { canvas, date: currentDate };
+    openModal(`<div class="d-flex flex-wrap align-items-center gap-2 mb-3"><h3 class="m-0 me-auto">معاينة جدول الاحتياط</h3>
+        <button class="btn btn-primary" style="background:var(--brand);border-color:var(--brand)" onclick="downloadExport('png')"><i class="ti ti-download"></i> تنزيل صورة</button>
+        <button class="btn btn-outline-primary" onclick="downloadExport('pdf')"><i class="ti ti-file-type-pdf"></i> تنزيل PDF</button>
+        <button class="btn" onclick="closeModal()">إغلاق</button></div>
+      <img src="${canvas.toDataURL('image/png')}" alt="جدول حصص الاحتياط ليوم ${esc(arDate(currentDate))}" class="d-block mx-auto border" style="width:100%;max-width:794px">`);
+  } catch(e){ toast('تعذر التصدير: ' + e.message, 'danger'); }
+}
+async function downloadExport(kind){
+  try { saveFile(await makeFile(preview.canvas, kind, preview.date)); toast('تم تنزيل الملف'); }
+  catch(e){ toast('تعذر التنزيل: ' + e.message, 'danger'); }
+}
 async function shareExport(kind){
   try {
-    const canvas = await renderCanvas(); let blob, name;
-    if (kind === 'png'){ blob = await new Promise(r => canvas.toBlob(r, 'image/png')); name = `احتياط-${currentDate}.png`; }
-    else { const { jsPDF } = window.jspdf; const pdf = new jsPDF('p', 'mm', 'a4');
-      const pw = 190, ph = canvas.height * pw / canvas.width; const h = Math.min(ph, 277), wpx = h === ph ? pw : pw * 277 / ph;
-      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (210 - wpx) / 2, 10, wpx, h); blob = pdf.output('blob'); name = `احتياط-${currentDate}.pdf`; }
-    const file = new File([blob], name, { type: blob.type });
+    const file = await makeFile(await renderCanvas(), kind, currentDate);
     if (navigator.canShare && navigator.canShare({ files: [file] })){
       await navigator.share({ files: [file], title: 'جدول حصص الاحتياط' });
     } else {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+      saveFile(file);
       toast('تم تنزيل الملف — أرسله إلى مجموعة المدرسة');
     }
   } catch(e){ if (e.name !== 'AbortError') toast('تعذر التصدير: ' + e.message, 'danger'); }
