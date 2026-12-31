@@ -50,7 +50,7 @@
 <!-- App -->
 <div id="app" style="display:none">
   <div id="demoBanner" class="demo-banner px-3 py-2 text-center" style="display:none">
-    <i class="ti ti-info-circle"></i> وضع تجريبي: البيانات محفوظة في هذا المتصفح فقط. ضع إعدادات Firebase في الملف لحفظها على السحابة.
+    <i class="ti ti-info-circle"></i> وضع تجريبي: البيانات محفوظة في هذا المتصفح فقط. ضع رابطي Neon في الملف لحفظها على السحابة.
   </div>
   <header class="brandbar">
     <div class="container-xl py-3 d-flex flex-wrap align-items-center gap-3">
@@ -86,16 +86,13 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 /* =====================================================
-   1) إعدادات Firebase — الصق إعدادات مشروعك هنا.
-   اتركها فارغة للعمل في الوضع التجريبي (حفظ محلي).
+   1) إعدادات Neon — الصق الرابطين من لوحة Neon.
+   اتركهما فارغين للعمل في الوضع التجريبي (حفظ محلي).
+   لا تضع هنا رابط قاعدة البيانات الذي فيه كلمة مرور.
    ===================================================== */
-const FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+const NEON_CONFIG = {
+  authUrl: "https://ep-quiet-sound-bhat42at.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth",
+  apiUrl: "https://ep-quiet-sound-bhat42at.apirest.c-10.eu-central-1.aws.neon.tech/neondb/rest/v1"
 };
 
 /* ================= ثوابت وأدوات ================= */
@@ -126,21 +123,43 @@ let S = { settings: defaultSettings(), teachers: [], days: {} };
 let currentDate = todayStr();
 
 /* ================= طبقة التخزين ================= */
-function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+/* ---------- الاتصال بـ Neon ----------
+   رمز دخول مجهول من Neon Auth، ثم استدعاء دوال القاعدة التي تتحقق من الجهاز */
+const DEVICE_KEY = 'ihtiyat_device';
+const hex = bytes => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('');
+function deviceKey(){
+  let k = localStorage.getItem(DEVICE_KEY);
+  if (!k){ k = hex(crypto.getRandomValues(new Uint8Array(32))); localStorage.setItem(DEVICE_KEY, k); }
+  return k;
+}
+const deviceCode = async () => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(deviceKey())));
+const base = url => url.replace(/\/+$/, '');
+let jwt = null;
+async function accessToken(fresh){
+  if (!fresh && jwt && jwt.until > Date.now()) return jwt.token;
+  const r = await fetch(base(NEON_CONFIG.authUrl) + '/token/anonymous');
+  if (!r.ok) throw new Error('تعذر الحصول على رمز الدخول (' + r.status + ')');
+  const d = await r.json(); const exp = d.expires_at ? (d.expires_at < 1e12 ? d.expires_at * 1000 : d.expires_at) : Date.now() + 600000;
+  jwt = { token: d.token, until: exp - 60000 }; return jwt.token;
+}
+async function rpc(fn, args, retried){
+  const r = await fetch(base(NEON_CONFIG.apiUrl) + '/rpc/' + fn, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await accessToken(retried) },
+    body: JSON.stringify({ device_key: deviceKey(), ...args }) });
+  if (r.status === 401 && !retried) return rpc(fn, args, true);
+  const text = await r.text(); let d = null; try { d = text ? JSON.parse(text) : null; } catch(e){}
+  if (!r.ok) throw new Error((d && d.message) || 'خطأ من الخادم (' + r.status + ')');
+  return d;
+}
 const serT = t => ({ name: t.name, subject: t.subject || '', exempt: !!t.exempt, adjustment: t.adjustment || 0, tt: Object.fromEntries(t.tt.map((r, i) => [String(i), r])) });
 const deserT = (id, d) => ({ id, name: d.name, subject: d.subject || '', exempt: !!d.exempt, adjustment: d.adjustment || 0, tt: DAYS.map((_, i) => normRow((d.tt || {})[String(i)])) });
 function normRow(r){ const a = Array.isArray(r) ? r.slice(0, P()) : []; while (a.length < P()) a.push(''); return a.map(x => String(x || '').trim()); }
 
 const Store = {
-  mode: 'local', db: null,
-  async init(){
-    if (!FIREBASE_CONFIG.apiKey){ this.mode = 'local'; this.loadLocal(); return; }
-    const base = 'https://cdn.jsdelivr.net/npm/firebase@10.12.2/';
-    await loadScript(base + 'firebase-app-compat.js');
-    await loadScript(base + 'firebase-auth-compat.js');
-    await loadScript(base + 'firebase-firestore-compat.js');
-    firebase.initializeApp(FIREBASE_CONFIG);
-    this.db = firebase.firestore(); this.mode = 'firebase';
+  mode: 'local',
+  init(){
+    if (!NEON_CONFIG.apiUrl || !NEON_CONFIG.authUrl){ this.mode = 'local'; this.loadLocal(); return; }
+    this.mode = 'cloud';
   },
   loadLocal(){
     try { const raw = localStorage.getItem(LS_KEY); if (raw){ const d = JSON.parse(raw); S = { settings: { ...defaultSettings(), ...d.settings }, teachers: d.teachers || [], days: d.days || {} }; } } catch(e){}
@@ -148,26 +167,21 @@ const Store = {
   },
   saveLocal(){ try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch(e){ toast('تعذر الحفظ المحلي', 'danger'); } },
   async loadCloud(){
-    const db = this.db;
-    const st = await db.doc('meta/settings').get();
-    S.settings = { ...defaultSettings(), ...(st.exists ? st.data() : {}) };
-    S.teachers = (await db.collection('teachers').get()).docs.map(d => deserT(d.id, d.data()));
-    S.days = {}; (await db.collection('days').get()).docs.forEach(d => S.days[d.id] = d.data());
+    const docs = await rpc('ihtiyat_load', {});
+    S.settings = { ...defaultSettings(), ...((docs.find(d => d.kind === 'settings') || {}).data || {}) };
+    S.teachers = docs.filter(d => d.kind === 'teacher').map(d => deserT(d.id, d.data));
+    S.days = {}; docs.filter(d => d.kind === 'day').forEach(d => S.days[d.id] = d.data);
   },
-  async saveSettings(){ if (this.mode === 'local') return this.saveLocal(); await this.db.doc('meta/settings').set(S.settings); },
-  async saveTeacher(t){ if (this.mode === 'local') return this.saveLocal(); await this.db.collection('teachers').doc(t.id).set(serT(t)); },
-  async deleteTeacher(id){ if (this.mode === 'local') return this.saveLocal(); await this.db.collection('teachers').doc(id).delete(); },
-  async saveDay(date){ if (this.mode === 'local') return this.saveLocal();
-    const ref = this.db.collection('days').doc(date); if (S.days[date]) await ref.set(S.days[date]); else await ref.delete(); },
-  async replaceAll(){ // يستخدم بعد الاستيراد أو البيانات التجريبية
+  put(kind, id, data){ return rpc('ihtiyat_save', { doc_kind: kind, doc_id: id, doc_data: data }); },
+  async saveSettings(){ if (this.mode === 'local') return this.saveLocal(); await this.put('settings', 'main', S.settings); },
+  async saveTeacher(t){ if (this.mode === 'local') return this.saveLocal(); await this.put('teacher', t.id, serT(t)); },
+  async deleteTeacher(id){ if (this.mode === 'local') return this.saveLocal(); await this.put('teacher', id, null); },
+  async saveDay(date){ if (this.mode === 'local') return this.saveLocal(); await this.put('day', date, S.days[date] || null); },
+  async replaceAll(){ // يستخدم بعد الاستيراد أو الاستعادة أو البيانات التجريبية
     if (this.mode === 'local') return this.saveLocal();
-    const db = this.db; const ops = [];
-    (await db.collection('teachers').get()).docs.forEach(d => ops.push(b => b.delete(d.ref)));
-    (await db.collection('days').get()).docs.forEach(d => ops.push(b => b.delete(d.ref)));
-    ops.push(b => b.set(db.doc('meta/settings'), S.settings));
-    S.teachers.forEach(t => ops.push(b => b.set(db.collection('teachers').doc(t.id), serT(t))));
-    Object.values(S.days).forEach(d => ops.push(b => b.set(db.collection('days').doc(d.date), d)));
-    for (let i = 0; i < ops.length; i += 400){ const b = db.batch(); ops.slice(i, i + 400).forEach(f => f(b)); await b.commit(); }
+    await rpc('ihtiyat_replace', { docs: [{ kind: 'settings', id: 'main', data: S.settings },
+      ...S.teachers.map(t => ({ kind: 'teacher', id: t.id, data: serT(t) })),
+      ...Object.values(S.days).map(d => ({ kind: 'day', id: d.date, data: d }))] });
   }
 };
 async function persist(fn){ try { await fn(); } catch(e){ console.error(e); toast('خطأ في الحفظ: ' + e.message, 'danger'); } }
@@ -587,8 +601,7 @@ function renderSettings(){
       <div class="card"><div class="card-header"><h3 class="card-title">التجربة</h3></div><div class="card-body d-flex flex-wrap gap-2">
         <button class="btn btn-outline-secondary" onclick="loadSample()"><i class="ti ti-flask"></i> تحميل بيانات تجريبية</button>
         <button class="btn btn-outline-danger" onclick="wipeAll()"><i class="ti ti-trash"></i> حذف كل البيانات</button>
-        <div class="w-100 small text-secondary mt-1">وضع الحفظ الحالي: <b>${Store.mode === 'firebase' ? 'Firebase (سحابي)' : 'محلي (تجريبي)'}</b></div>
-        ${Store.mode === 'firebase' && firebase.auth().currentUser ? `<div class="w-100 small text-secondary">رمز هذا الجهاز: <code dir="ltr">${firebase.auth().currentUser.uid}</code></div>` : ''}
+        <div class="w-100 small text-secondary mt-1">وضع الحفظ الحالي: <b>${Store.mode === 'cloud' ? 'Neon (سحابي)' : 'محلي (تجريبي)'}</b></div>
       </div></div>
     </div></div>`;
 }
@@ -600,7 +613,7 @@ async function saveSettings(){
     periods: Math.max(1, +$('#sPeriods').value || 7), ceiling: Math.max(1, +$('#sCeiling').value || 24), maxCoverPerDay: Math.max(1, +$('#sDaily').value || 1),
     maxCoverPerWeek: Math.max(1, +$('#sWeekly').value || 3), maxDayTotal: Math.max(1, +$('#sDayTotal').value || 5) });
   S.teachers.forEach(t => t.tt = t.tt.map(normRow));
-  await persist(() => Store.saveSettings()); if (Store.mode === 'firebase') await persist(() => Promise.all(S.teachers.map(t => Store.saveTeacher(t))));
+  await persist(() => Store.saveSettings()); if (Store.mode === 'cloud') await persist(() => Promise.all(S.teachers.map(t => Store.saveTeacher(t))));
   $('#hdrSchool').textContent = S.settings.schoolName; toast('تم حفظ الإعدادات');
 }
 const tplHeader = () => ['المعلم', 'المادة', 'معفى', 'اليوم', ...Array.from({ length: P() }, (_, i) => 'ح' + (i + 1))];
@@ -698,29 +711,30 @@ function render(){
 window.addEventListener('hashchange', render);
 
 /* ================= التشغيل (دخول تلقائي بدون كلمة مرور) =================
-   يدخل كل جهاز تلقائياً بهوية مجهولة (Anonymous). الأجهزة المعتمدة فقط
-   (المضاف رمزها في قواعد Firestore) تستطيع قراءة البيانات وتعديلها. */
+   لكل جهاز مفتاح سري محفوظ في متصفحه. الأجهزة المعتمدة فقط
+   (المضاف رمزها في جدول private.devices) تستطيع قراءة البيانات وتعديلها. */
 function showApp(){ $('#loginScreen').style.display = 'none'; $('#app').style.display = 'block'; render(); }
 function showDevice(html){ $('#app').style.display = 'none'; $('#loginScreen').style.display = 'flex'; $('#deviceMsg').innerHTML = html; }
-async function copyId(id){ try { await navigator.clipboard.writeText(id); toast('تم نسخ رمز الجهاز'); } catch(e){} }
+async function copyText2(text){ try { await navigator.clipboard.writeText(text); toast('تم النسخ'); } catch(e){ prompt('انسخ:', text); } }
 (async function start(){
-  try { await Store.init(); } catch(e){ alert('تعذر تحميل Firebase: ' + e.message); }
+  Store.init();
   if (Store.mode === 'local'){ $('#demoBanner').style.display = 'block'; showApp(); return; }
-  firebase.auth().onAuthStateChanged(async u => {
-    if (!u){
-      try { await firebase.auth().signInAnonymously(); }
-      catch(e){ showDevice('<div class="text-danger">تعذر الاتصال. تأكد من تفعيل <b>Anonymous</b> في Firebase Authentication.</div>'); }
+  showDevice('<div class="text-secondary">جارٍ الاتصال…</div>');
+  try { await Store.loadCloud(); showApp(); }
+  catch(e){
+    if (e.message !== 'device_not_approved'){
+      showDevice(`<div class="text-danger mb-2">تعذر الاتصال بقاعدة البيانات.</div><div class="small text-secondary mb-2" dir="ltr">${esc(e.message)}</div>${location.protocol === 'file:' ? '<div class="mb-2">افتح المنصة من رابطها على GitHub Pages، لا من الملف مباشرة.</div>' : ''}
+        <button class="btn w-100" onclick="location.reload()">إعادة المحاولة</button>`);
       return;
     }
-    try { await Store.loadCloud(); showApp(); }
-    catch(e){
-      showDevice(`<div class="mb-2">هذا الجهاز غير معتمد بعد.</div>
-        <div class="small text-secondary mb-2">انسخ رمز الجهاز وأضفه إلى قواعد Firestore:</div>
-        <code class="d-block p-2 bg-light rounded mb-2" dir="ltr" style="word-break:break-all">${u.uid}</code>
-        <button class="btn btn-primary w-100" style="background:var(--brand);border-color:var(--brand)" onclick="copyId('${u.uid}')">نسخ رمز الجهاز</button>
-        <button class="btn w-100 mt-2" onclick="location.reload()">تحديث بعد الإضافة</button>`);
-    }
-  });
+    const code = await deviceCode();
+    const sql = `insert into private.devices (code, note) values ('${code}', 'admin') on conflict do nothing;`;
+    showDevice(`<div class="mb-2">هذا الجهاز غير معتمد بعد.</div>
+      <div class="small text-secondary mb-2">انسخ أمر الاعتماد، والصقه في SQL Editor بموقع Neon ثم اضغط Run.</div>
+      <code class="d-block p-2 bg-light rounded mb-2" dir="ltr" style="word-break:break-all">${code}</code>
+      <button class="btn btn-primary w-100" style="background:var(--brand);border-color:var(--brand)" onclick="copyText2(this.dataset.sql)" data-sql="${esc(sql)}">نسخ أمر الاعتماد</button>
+      <button class="btn w-100 mt-2" onclick="location.reload()">تحديث بعد الإضافة</button>`);
+  }
 })();
 </script>
 </body>
