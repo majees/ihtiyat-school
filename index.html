@@ -90,12 +90,12 @@
    اتركها فارغة للعمل في الوضع التجريبي (حفظ محلي).
    ===================================================== */
 const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyCQc6myfDbALfw99_OUBWPZSDtdPM511hg",
-  authDomain: "ihtiyat-school.firebaseapp.com",
-  projectId: "ihtiyat-school",
-  storageBucket: "ihtiyat-school.firebasestorage.app",
-  messagingSenderId: "855818047916",
-  appId: "1:855818047916:web:dad2a2835987133e356a09"
+  apiKey: "",
+  authDomain: "",
+  projectId: "",
+  storageBucket: "",
+  messagingSenderId: "",
+  appId: ""
 };
 
 /* ================= ثوابت وأدوات ================= */
@@ -120,15 +120,15 @@ const tName = id => (T(id) || {}).name || '—';
 const emptyTT = () => DAYS.map(() => Array(P()).fill(''));
 function toast(msg, type = 'success'){ const t = $('#toast'); t.className = 'alert alert-' + type + ' shadow mb-0'; t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 2600); }
 
-function defaultSettings(){ return { schoolName: 'مدرسة ضرار بن الخطاب للبنين', principal: '', periods: 7, maxDaily: 2, maxWeekly: 6,
-  classes: '5/1, 5/2, 5/3, 5/4, 6/1, 6/2, 6/3, 6/4, 7/1, 7/2, 7/3, 7/4' }; }
+function defaultSettings(){ return { schoolName: 'مدرسة ضرار بن الخطاب للبنين', principal: '', periods: 7, ceiling: 24, maxCoverPerDay: 1, maxCoverPerWeek: 3, maxDayTotal: 5, termStart: '',
+  classes: '5/1, 5/2, 5/3, 5/4, 5/5, 5/6, 5/7, 6/1, 6/2, 6/3, 6/4, 6/5, 6/6, 6/7, 7/1, 7/2, 7/3, 7/4, 7/5, 7/6' }; }
 let S = { settings: defaultSettings(), teachers: [], days: {} };
 let currentDate = todayStr();
 
 /* ================= طبقة التخزين ================= */
 function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
-const serT = t => ({ name: t.name, subject: t.subject || '', exempt: !!t.exempt, tt: Object.fromEntries(t.tt.map((r, i) => [String(i), r])) });
-const deserT = (id, d) => ({ id, name: d.name, subject: d.subject || '', exempt: !!d.exempt, tt: DAYS.map((_, i) => normRow((d.tt || {})[String(i)])) });
+const serT = t => ({ name: t.name, subject: t.subject || '', exempt: !!t.exempt, adjustment: t.adjustment || 0, tt: Object.fromEntries(t.tt.map((r, i) => [String(i), r])) });
+const deserT = (id, d) => ({ id, name: d.name, subject: d.subject || '', exempt: !!d.exempt, adjustment: d.adjustment || 0, tt: DAYS.map((_, i) => normRow((d.tt || {})[String(i)])) });
 function normRow(r){ const a = Array.isArray(r) ? r.slice(0, P()) : []; while (a.length < P()) a.push(''); return a.map(x => String(x || '').trim()); }
 
 const Store = {
@@ -174,7 +174,8 @@ async function persist(fn){ try { await fn(); } catch(e){ console.error(e); toas
 
 /* ================= منطق التوزيع ================= */
 function getDay(date){ return S.days[date] ? JSON.parse(JSON.stringify(S.days[date])) : { date, absences: [], slots: [] }; }
-const isAbsentAt = (day, tid, p) => day.absences.some(a => a.tid === tid && p >= a.from && p <= a.to);
+// من غاب ولو حصة واحدة لا يُكلَّف باحتياط في ذلك اليوم كله
+const isAbsent = (day, tid) => day.absences.some(a => a.tid === tid);
 
 function rebuildSlots(day){
   const w = weekday(day.date); if (w < 0){ day.slots = []; return; }
@@ -184,33 +185,147 @@ function rebuildSlots(day){
   day.slots = need.map(n => { const o = day.slots.find(s => s.period === n.period && s.absentId === n.absentId);
     return o ? { ...n, subId: o.subId, manual: o.manual } : { ...n, subId: null, manual: false }; })
     .sort((a, b) => a.period - b.period || a.cls.localeCompare(b.cls));
-  day.slots.forEach(s => { if (s.subId && (isAbsentAt(day, s.subId, s.period) || !T(s.subId))){ s.subId = null; s.manual = false; } });
+  day.slots.forEach(s => { if (s.subId && (isAbsent(day, s.subId) || !T(s.subId))){ s.subId = null; s.manual = false; } });
 }
-function weekBase(date){ const c = {};
-  weekDates(date).forEach(ds => { if (ds === date || !S.days[ds]) return; S.days[ds].slots.forEach(s => { if (s.subId) c[s.subId] = (c[s.subId] || 0) + 1; }); });
-  return c; }
-/* ترتيب المرشحين: 1) فراغ (شرط) 2) أقل احتياط هذا الأسبوع 3) يدرّس نفس الصف */
-function rank(day, slot, base){
-  const w = weekday(day.date), p = slot.period, st = S.settings;
-  return S.teachers.filter(t => t.id !== slot.absentId && !isAbsentAt(day, t.id, p) && !t.tt[w][p - 1]
-      && !day.slots.some(s => s !== slot && s.period === p && s.subId === t.id))
-    .map(t => {
-      const daily = day.slots.filter(s => s !== slot && s.subId === t.id).length;
-      const weekly = (base[t.id] || 0) + daily;
-      const row = t.tt[w]; const own = row.filter(Boolean).length;
-      const same = t.tt.some(r => r.includes(slot.cls));
-      const between = !!(row[p - 2] && row[p]);
-      const ok = !t.exempt && daily < Number(st.maxDaily) && weekly < Number(st.maxWeekly);
-      const score = weekly * 10 + daily * 6 + (same ? 0 : 12) + own + (between ? 3 : 0);
-      return { t, daily, weekly, own, same, ok, score };
-    }).sort((a, b) => (b.ok - a.ok) || (a.score - b.score));
+/* ---------- التوزيع بالأوزان ----------
+   النصاب = حصص المعلم الأسبوعية، الوزن = السقف - النصاب (1 على الأقل)
+   المؤشر = (الرصيد + 1) / الوزن ، والأقل مؤشراً يُختار أولاً.
+   الرصيد لا يُخزن كعدّاد: يُحسب كل مرة من سجلات الأيام + adjustment. */
+const loadOf = t => t.tt.flat().filter(Boolean).length;
+const weightOf = t => Math.max(1, Number(S.settings.ceiling) - loadOf(t));
+const termDays = () => Object.values(S.days).filter(d => !S.settings.termStart || d.date >= S.settings.termStart);
+const coverCount = (tid, days) => days.reduce((n, d) => n + d.slots.filter(s => s.subId === tid).length, 0);
+
+/* دوال التوزيع التالية مستقلة عن الواجهة.
+   teacher: { id, exempt, adjustment, schedule: { [day 0-4]: { [period]: "7/1" } } }
+   history: [{ date, substituteId }] */
+function coverStats({ teachers, day, weekStart, history, config }){
+  const st = new Map(teachers.map(t => {
+    const load = Object.values(t.schedule).reduce((n, d) => n + Object.keys(d).length, 0);
+    return [t.id, { weight: Math.max(1, config.ceiling - load), balance: t.adjustment || 0, week: 0, today: 0, last: '',
+      dayLoad: Object.keys(t.schedule[day] || {}).length, classes: new Set(Object.values(t.schedule).flatMap(d => Object.values(d))) }];
+  }));
+  for (const h of history){ const s = st.get(h.substituteId); if (!s) continue;
+    s.balance++; if (h.date >= weekStart) s.week++; if (h.date > s.last) s.last = h.date; }
+  return st;
+}
+// من يومه فارغ كله لا يُكلَّف في ذلك اليوم
+const isFree = (t, day, period) => Object.keys(t.schedule[day] || {}).length > 0 && !t.schedule[day][period];
+function byPriority(st, cls){
+  const index = s => (s.balance + 1) / s.weight;
+  return (x, y) => { const p = st.get(x.id), q = st.get(y.id), d = index(p) - index(q);
+    if (Math.abs(d) > 1e-9) return d;                                   // 1) أقل مؤشر
+    return (q.classes.has(cls) - p.classes.has(cls))                    // 2) يدرّس الصف نفسه
+      || (p.dayLoad + p.today) - (q.dayLoad + q.today)                  // 3) الأقل حصصاً اليوم
+      || (p.last < q.last ? -1 : p.last > q.last ? 1 : 0)               // 4) الأقدم في آخر احتياط
+      || String(x.id).localeCompare(String(y.id)); };                   // 5) ترتيب ثابت
+}
+// absences: [{tid, from, to}] ، fixed: حصص مثبتة لهذا اليوم [{period, absentId, substituteId}]
+function distributeCover({ teachers, absences, day, weekStart, history, fixed = [], periods = 7, config }){
+  const st = coverStats({ teachers, day, weekStart, history, config });
+  const absentAt = (id, p) => absences.some(a => a.tid === id && p >= a.from && p <= a.to);
+  for (const f of fixed){ const s = st.get(f.substituteId); if (s){ s.balance++; s.week++; s.today++; } }
+  const A = s => s.today < config.maxCoverPerDay;
+  const B = s => s.week < config.maxCoverPerWeek;
+  const C = s => s.dayLoad + s.today < config.maxDayTotal;
+  // المستوى 0 كل الضوابط، ثم تُخفف واحداً بعد الآخر عند الضرورة فقط
+  const levels = [s => A(s) && B(s) && C(s), s => A(s) && C(s), s => A(s), () => true];
+  const result = [];
+  for (let period = 1; period <= periods; period++){
+    const used = new Set(fixed.filter(f => f.period === period).map(f => f.substituteId));
+    for (const a of teachers.filter(t => absentAt(t.id, period))){
+      const cls = a.schedule[day]?.[period];
+      if (!cls || fixed.some(f => f.period === period && f.absentId === a.id)) continue;
+      const free = teachers.filter(t => !t.exempt && !absences.some(x => x.tid === t.id) && !used.has(t.id) && isFree(t, day, period));
+      let pool = [], level = 0;
+      for (; level < levels.length; level++){ pool = free.filter(t => levels[level](st.get(t.id))); if (pool.length) break; }
+      const base = { period, class: cls, absentId: a.id };
+      if (!pool.length){ result.push({ ...base, substituteId: null, relaxed: null }); continue; }
+      pool.sort(byPriority(st, cls));
+      const s = st.get(pool[0].id); s.balance++; s.week++; s.today++;
+      used.add(pool[0].id);
+      result.push({ ...base, substituteId: pool[0].id, relaxed: level });
+    }
+  }
+  return result;
+}
+
+/* ---------- ربط التوزيع ببيانات المنصة ---------- */
+const toCore = t => ({ id: t.id, exempt: t.exempt, adjustment: t.adjustment || 0,
+  schedule: Object.fromEntries(t.tt.map((r, d) => [d, Object.fromEntries(r.map((c, i) => [i + 1, c]).filter(x => x[1]))])) });
+const coverConfig = () => Object.fromEntries(['ceiling', 'maxCoverPerDay', 'maxCoverPerWeek', 'maxDayTotal'].map(k => [k, Number(S.settings[k])]));
+function coverInput(date){
+  const end = weekDates(date)[4]; // كل سجلات الفصل عدا هذا اليوم وما بعد أسبوعه
+  const history = termDays().filter(d => d.date !== date && d.date <= end)
+    .flatMap(d => d.slots.filter(s => s.subId).map(s => ({ date: d.date, substituteId: s.subId })));
+  return { teachers: S.teachers.map(toCore), day: weekday(date), weekStart: weekDates(date)[0], history, config: coverConfig() };
 }
 function autoAssign(day, full){
-  const base = weekBase(day.date);
-  if (full) day.slots.forEach(s => { if (!s.manual) s.subId = null; });
-  const todo = day.slots.filter(s => !s.manual && !s.subId)
-    .map(s => ({ s, n: rank(day, s, base).filter(c => c.ok).length })).sort((a, b) => a.n - b.n).map(x => x.s);
-  todo.forEach(s => { const c = rank(day, s, base).find(c => c.ok); s.subId = c ? c.t.id : null; });
+  if (weekday(day.date) < 0) return;
+  const fixed = day.slots.filter(s => s.manual || (!full && s.subId));
+  const result = distributeCover({ ...coverInput(day.date), absences: day.absences, periods: P(),
+    fixed: fixed.map(s => ({ period: s.period, absentId: s.absentId, substituteId: s.subId })) });
+  day.slots.forEach(s => { if (fixed.includes(s)) return;
+    const r = result.find(x => x.period === s.period && x.absentId === s.absentId); s.subId = r ? r.substituteId : null; });
+}
+// الضوابط التي يتجاوزها معلم لو أخذ حصة وعليه today حصص احتياط أخرى في اليوم
+function violations(t, st, today, cfg){
+  const v = [];
+  if (t.exempt) v.push('معفى');
+  if (today >= cfg.maxCoverPerDay) v.push('تجاوز الحد اليومي');
+  if (st.week + today >= cfg.maxCoverPerWeek) v.push('تجاوز الحد الأسبوعي');
+  if (st.dayLoad + today >= cfg.maxDayTotal) v.push('مجموع يومه فوق ' + cfg.maxDayTotal);
+  return v;
+}
+// المتفرغون لحصة مرتبين من الأقل مؤشراً (للتعديل اليدوي)
+function candidates(day, slot){
+  const inp = coverInput(day.date), st = coverStats(inp), others = {};
+  day.slots.forEach(s => { if (s !== slot && s.subId && st.has(s.subId)){ others[s.subId] = (others[s.subId] || 0) + 1; st.get(s.subId).balance++; } });
+  return inp.teachers.filter(t => t.id !== slot.absentId && !isAbsent(day, t.id) && isFree(t, inp.day, slot.period)
+      && !day.slots.some(s => s !== slot && s.period === slot.period && s.subId === t.id))
+    .sort(byPriority(st, slot.cls))
+    .map(c => { const s = st.get(c.id), today = others[c.id] || 0;
+      return { t: T(c.id), week: s.week + today, index: (s.balance + 1) / s.weight, same: s.classes.has(slot.cls), warn: violations(c, s, today, inp.config) }; });
+}
+// تنبيه الحصة المسندة: يُحسب على الحصص التي قبلها في اليوم نفسه
+function slotWarnings(day, i){
+  const s = day.slots[i], t = T(s.subId); if (!t) return [];
+  const inp = coverInput(day.date), st = coverStats(inp).get(t.id);
+  return violations(t, st, day.slots.slice(0, i).filter(x => x.subId === t.id).length, inp.config);
+}
+
+/* ---------- موازنة الرصيد ---------- */
+// للمعلم الجديد أو العائد من غياب طويل: قيمة adjustment التي ترفعه إلى متوسط زملائه، أو null إن لم يكن دونهم
+function levelTarget(t, days = termDays(), skip = []){
+  const others = S.teachers.filter(x => x.id !== t.id && !x.exempt && !skip.includes(x));
+  if (!others.length || t.exempt) return null;
+  const avg = others.reduce((n, x) => n + (coverCount(x.id, days) + (x.adjustment || 0)) / weightOf(x), 0) / others.length;
+  const actual = coverCount(t.id, days), w = weightOf(t);
+  return (actual + (t.adjustment || 0)) / w < avg - 1e-9 ? avg * w - actual : null;
+}
+// عند تغير النصاب خلال الفصل تبقى نسبة (الرصيد / الوزن) كما هي
+function reweigh(t, oldWeight){
+  const w = weightOf(t); if (w === oldWeight) return;
+  const actual = coverCount(t.id, termDays());
+  t.adjustment = (actual + (t.adjustment || 0)) / oldWeight * w - actual;
+}
+// من عاد بعد غياب 5 أيام دراسية متتالية فأكثر ورصيده دون المتوسط
+function returning(date){
+  const prev = [], d = parseD(date);
+  while (prev.length < 5){ d.setDate(d.getDate() - 1); if (d.getDay() <= 4) prev.push(dstr(d)); }
+  const before = termDays().filter(x => x.date < date);
+  return S.teachers.filter(t => !(S.days[date]?.absences || []).some(a => a.tid === t.id)
+    && prev.every(p => S.days[p]?.absences.some(a => a.tid === t.id && a.from === 1 && a.to >= P()))
+    && levelTarget(t, before) !== null);
+}
+async function levelUp(tid, date){
+  const t = T(tid), target = levelTarget(t, date ? termDays().filter(x => x.date < date) : termDays());
+  if (target === null) return toast('رصيده ليس أقل من متوسط زملائه', 'info');
+  if (!confirm('رفع رصيد ' + t.name + ' إلى متوسط زملائه حتى لا يتحمّل التعويض وحده؟')) return;
+  t.adjustment = target; await persist(() => Store.saveTeacher(t));
+  if (date){ const day = getDay(date); if (day.slots.length){ autoAssign(day, true); await commitDay(day); } else renderToday(); }
+  else renderStats();
+  toast('تم ضبط الرصيد');
 }
 async function commitDay(day){
   if (!day.absences.length) delete S.days[day.date]; else S.days[day.date] = day;
@@ -223,7 +338,6 @@ function renderToday(){
   const absentIds = day.absences.map(a => a.tid);
   const assigned = day.slots.filter(s => s.subId).length, un = day.slots.length - assigned;
   const pOpts = sel => Array.from({ length: P() }, (_, i) => `<option value="${i + 1}" ${sel === i + 1 ? 'selected' : ''}>الحصة ${i + 1}</option>`).join('');
-  const base = weekBase(currentDate);
   const tOpts = S.teachers.filter(t => !absentIds.includes(t.id)).sort((a, b) => a.name.localeCompare(b.name, 'ar'))
     .map(t => `<option value="${t.id}">${esc(t.name)}${t.subject ? ' — ' + esc(t.subject) : ''}</option>`).join('');
 
@@ -236,6 +350,8 @@ function renderToday(){
     <button class="btn" onclick="setDate(todayStr())">اليوم</button>
   </div>
   ${!S.teachers.length ? `<div class="alert alert-info">ابدأ بإدخال المعلمين وجداولهم من صفحة <a href="#teachers">المعلمون والجدول</a>، أو جرّب <a href="#settings">البيانات التجريبية</a>.</div>` : ''}
+  ${w < 0 ? '' : returning(currentDate).map(t => `<div class="alert alert-info d-flex flex-wrap align-items-center gap-2"><span class="me-auto">${esc(t.name)} عاد بعد غياب 5 أيام دراسية أو أكثر.</span>
+    <button class="btn btn-sm" onclick="levelUp('${t.id}', currentDate)">ضبط رصيده على المتوسط</button></div>`).join('')}
   ${w < 0 ? `<div class="alert alert-warning">هذا اليوم عطلة نهاية الأسبوع.</div>` : `
   <div class="row g-3 mb-3">
     ${[['المعلمون الغائبون', day.absences.length, 'ti-user-off', '#64748b'], ['حصص تحتاج بديلاً', day.slots.length, 'ti-clock', '#0ea5e9'],
@@ -271,9 +387,11 @@ function renderToday(){
         <div class="table-responsive"><table class="table table-vcenter card-table">
           <thead><tr><th>الحصة</th><th>الصف</th><th>المعلم الغائب</th><th style="min-width:230px">المعلم البديل</th><th>الحالة</th></tr></thead>
           <tbody>${day.slots.map((s, i) => {
-            const cands = rank(day, s, base);
-            const opts = cands.map(c => `<option value="${c.t.id}" ${s.subId === c.t.id ? 'selected' : ''}>${c.ok ? '' : '⚠ '}${esc(c.t.name)} (أسبوع: ${c.weekly}${c.same ? '، يدرّس الصف' : ''}${c.t.exempt ? '، معفى' : ''})</option>`).join('');
-            const st = !s.subId ? '<span class="badge bg-red-lt">غير مُسند</span>' : s.manual ? '<span class="badge bg-orange-lt">يدوي</span>' : '<span class="badge bg-green-lt">تلقائي</span>';
+            const cands = candidates(day, s);
+            const opts = cands.map(c => `<option value="${c.t.id}" ${s.subId === c.t.id ? 'selected' : ''}>${(s.subId === c.t.id ? slotWarnings(day, i) : c.warn).length ? '⚠ ' : ''}${esc(c.t.name)} (مؤشر ${c.index.toFixed(2)}، أسبوع ${c.week}${c.same ? '، يدرّس الصف' : ''}${c.t.exempt ? '، معفى' : ''})</option>`).join('');
+            const warn = s.subId ? slotWarnings(day, i).join('، ') : (cands.some(c => !c.t.exempt) ? '' : 'لا يوجد معلم متفرغ');
+            const st = (!s.subId ? '<span class="badge bg-red-lt">غير مُسند</span>' : s.manual ? '<span class="badge bg-orange-lt">يدوي</span>' : '<span class="badge bg-green-lt">تلقائي</span>')
+              + (warn ? `<div class="small text-orange mt-1">⚠ ${warn}</div>` : '');
             return `<tr class="${!s.subId ? 'slot-unassigned' : ''}"><td class="fw-bold">${s.period}</td><td><span class="badge bg-blue-lt fs-5">${esc(s.cls)}</span></td>
               <td>${esc(tName(s.absentId))}</td>
               <td><select class="form-select form-select-sm" onchange="setSub(${i}, this.value)"><option value="">— غير مُسند —</option>${opts}</select></td><td>${st}</td></tr>`;
@@ -283,7 +401,7 @@ function renderToday(){
           <button class="btn btn-success" onclick="shareExport('png')" ${!day.slots.length ? 'disabled' : ''}><i class="ti ti-brand-whatsapp"></i> مشاركة صورة</button>
           <button class="btn btn-outline-success" onclick="shareExport('pdf')" ${!day.slots.length ? 'disabled' : ''}><i class="ti ti-file-type-pdf"></i> مشاركة PDF</button>
           <button class="btn" onclick="copyText()" ${!day.slots.length ? 'disabled' : ''}><i class="ti ti-copy"></i> نسخ كنص</button>
-          <span class="small text-secondary align-self-center ms-auto">⚠ = يتجاوز حد الاحتياط أو معفى (يمكن اختياره يدوياً)</span>
+          <span class="small text-secondary align-self-center ms-auto">المتفرغون مرتبون من الأقل مؤشراً · ⚠ = يتجاوز أحد الضوابط (يمكن اختياره يدوياً)</span>
         </div>
       </div>
     </div>
@@ -379,13 +497,14 @@ function editTeacher(id){
   window._editing = t;
 }
 async function saveTeacher(){
-  const t = window._editing; t.name = $('#tnName').value.trim(); t.subject = $('#tnSubj').value.trim(); t.exempt = $('#tnEx').checked;
+  const t = window._editing, old = T(t.id), oldWeight = old && weightOf(old); t.name = $('#tnName').value.trim(); t.subject = $('#tnSubj').value.trim(); t.exempt = $('#tnEx').checked;
   if (!t.name) return toast('اكتب اسم المعلم', 'warning');
   document.querySelectorAll('.tt-grid input').forEach(i => t.tt[+i.dataset.d][+i.dataset.p] = i.value.trim());
   // تحقق من التعارض: صف واحد مع معلمين في نفس الحصة
   const clash = []; t.tt.forEach((r, d) => r.forEach((c, p) => { if (!c) return; const o = S.teachers.find(x => x.id !== t.id && x.tt[d][p] === c); if (o) clash.push(`${DAYS[d]} ح${p + 1}: ${c} مع ${o.name}`); }));
   if (clash.length && !confirm('تنبيه: يوجد تعارض في الجدول\n' + clash.slice(0, 8).join('\n') + '\n\nهل تريد الحفظ رغم ذلك؟')) return;
   const i = S.teachers.findIndex(x => x.id === t.id); if (i >= 0) S.teachers[i] = t; else S.teachers.push(t);
+  if (old) reweigh(t, oldWeight); else if (termDays().length) t.adjustment = levelTarget(t) ?? 0;
   await persist(() => Store.saveTeacher(t)); closeModal(); renderTeachers(); toast('تم الحفظ');
 }
 async function delTeacher(id){ if (!confirm('حذف المعلم ' + tName(id) + '؟')) return;
@@ -406,30 +525,34 @@ function renderHistory(){
 function openDay(d){ currentDate = d; location.hash = '#today'; }
 
 /* ================= واجهة: الإحصاءات ================= */
+function statRows(){
+  const days = termDays(), wk = weekDates(todayStr()), inWeek = days.filter(d => wk.includes(d.date));
+  const total = days.reduce((n, d) => n + d.slots.filter(s => s.subId).length, 0);
+  const sumW = S.teachers.filter(t => !t.exempt).reduce((n, t) => n + weightOf(t), 0);
+  const rows = S.teachers.map(t => ({ t, load: loadOf(t), weight: weightOf(t), week: coverCount(t.id, inWeek), term: coverCount(t.id, days),
+    fair: t.exempt || !sumW ? 0 : total * weightOf(t) / sumW, adj: t.adjustment || 0,
+    absD: days.filter(d => d.absences.some(a => a.tid === t.id)).length })).sort((a, b) => b.term - a.term || b.weight - a.weight);
+  return { rows, total, sumW, days };
+}
+const num = n => Number(n.toFixed(1));
 function renderStats(){
-  const today = todayStr(), wk = weekDates(today), month = today.slice(0, 7);
-  const rows = S.teachers.map(t => { let w = 0, m = 0, all = 0, absD = 0, absP = 0;
-    Object.values(S.days).forEach(d => { const n = d.slots.filter(s => s.subId === t.id).length; all += n; if (wk.includes(d.date)) w += n; if (d.date.startsWith(month)) m += n;
-      if (d.absences.some(a => a.tid === t.id)){ absD++; absP += d.slots.filter(s => s.absentId === t.id).length; } });
-    return { t, w, m, all, absD, absP }; }).sort((a, b) => b.all - a.all);
-  const max = Math.max(1, ...rows.map(r => r.all));
-  const totalSlots = Object.values(S.days).reduce((n, d) => n + d.slots.length, 0);
-  const avg = rows.filter(r => !r.t.exempt).length ? (rows.filter(r => !r.t.exempt).reduce((n, r) => n + r.all, 0) / rows.filter(r => !r.t.exempt).length).toFixed(1) : 0;
+  const { rows, total, sumW, days } = statRows();
   $('#view-stats').innerHTML = `<div class="d-flex align-items-center mb-3"><h2 class="m-0 me-auto">الإحصاءات</h2>
     <button class="btn" onclick="exportStats()"><i class="ti ti-file-spreadsheet"></i> تصدير Excel</button></div>
   <div class="row g-3 mb-3">
-    <div class="col-md-4"><div class="card p-3"><div class="stat">${Object.keys(S.days).length}</div><div class="text-secondary">أيام فيها غياب</div></div></div>
-    <div class="col-md-4"><div class="card p-3"><div class="stat">${totalSlots}</div><div class="text-secondary">إجمالي حصص الاحتياط</div></div></div>
-    <div class="col-md-4"><div class="card p-3"><div class="stat">${avg}</div><div class="text-secondary">متوسط الاحتياط لكل معلم</div></div></div></div>
+    <div class="col-md-4"><div class="card p-3"><div class="stat">${days.length}</div><div class="text-secondary">أيام فيها غياب</div></div></div>
+    <div class="col-md-4"><div class="card p-3"><div class="stat">${total}</div><div class="text-secondary">إجمالي حصص الاحتياط في الفصل</div></div></div>
+    <div class="col-md-4"><div class="card p-3"><div class="stat">${sumW}</div><div class="text-secondary">مجموع أوزان المعلمين</div></div></div></div>
   <div class="card"><div class="table-responsive"><table class="table table-vcenter card-table">
-  <thead><tr><th>المعلم</th><th>هذا الأسبوع</th><th>هذا الشهر</th><th style="width:30%">الإجمالي</th><th>أيام الغياب</th><th>حصص غيابه</th></tr></thead>
-  <tbody>${rows.map(r => `<tr><td class="fw-bold">${esc(r.t.name)} ${r.t.exempt ? '<span class="badge bg-yellow-lt">معفى</span>' : ''}</td><td>${r.w}</td><td>${r.m}</td>
-    <td><div class="d-flex align-items-center gap-2"><div class="bar" style="width:${r.all / max * 100}%;min-width:4px"></div><b>${r.all}</b></div></td><td>${r.absD}</td><td>${r.absP}</td></tr>`).join('')}</tbody></table></div></div>`;
+  <thead><tr><th>المعلم</th><th>النصاب</th><th>الوزن</th><th>احتياط الأسبوع</th><th>احتياط الفصل</th><th>الحصة العادلة</th><th>التعديل</th><th>أيام الغياب</th><th></th></tr></thead>
+  <tbody>${rows.map(r => `<tr><td class="fw-bold">${esc(r.t.name)} ${r.t.exempt ? '<span class="badge bg-yellow-lt">معفى</span>' : ''}</td><td>${r.load}</td><td>${r.weight}</td><td>${r.week}</td>
+    <td><b>${r.term}</b></td><td>${num(r.fair)}</td><td dir="ltr">${r.adj ? num(r.adj) : ''}</td><td>${r.absD}</td>
+    <td class="text-end"><button class="btn btn-sm" onclick="levelUp('${r.t.id}')" title="لمعلم جديد أو عائد من غياب طويل">ضبط على المتوسط</button></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 function exportStats(){
-  const data = S.teachers.map(t => { let all = 0, absD = 0; Object.values(S.days).forEach(d => { all += d.slots.filter(s => s.subId === t.id).length; if (d.absences.some(a => a.tid === t.id)) absD++; });
-    return { 'المعلم': t.name, 'المادة': t.subject, 'حصص الاحتياط': all, 'أيام الغياب': absD }; });
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'الإحصاءات'); XLSX.writeFile(wb, 'إحصاءات-الاحتياط.xlsx');
+  const data = statRows().rows.map(r => ({ 'المعلم': r.t.name, 'المادة': r.t.subject, 'النصاب': r.load, 'الوزن': r.weight, 'احتياط الأسبوع': r.week,
+    'احتياط الفصل': r.term, 'الحصة العادلة': num(r.fair), 'التعديل': num(r.adj), 'أيام الغياب': r.absD }));
+  const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'الإحصاءات'); XLSX.writeFile(wb, 'إحصاءات-الاحتياط.xlsx');
 }
 
 /* ================= واجهة: الإعدادات ================= */
@@ -443,15 +566,19 @@ function renderSettings(){
       <label class="form-label">الصفوف (افصل بينها بفاصلة)</label><input id="sClasses" class="form-control mb-2" value="${esc(st.classes)}">
       <div class="row g-2 mb-3">
         <div class="col"><label class="form-label">عدد الحصص</label><input id="sPeriods" type="number" min="1" max="10" class="form-control" value="${st.periods}"></div>
-        <div class="col"><label class="form-label">أقصى احتياط يومياً</label><input id="sDaily" type="number" min="1" class="form-control" value="${st.maxDaily}"></div>
-        <div class="col"><label class="form-label">أقصى احتياط أسبوعياً</label><input id="sWeekly" type="number" min="1" class="form-control" value="${st.maxWeekly}"></div></div>
+        <div class="col"><label class="form-label">السقف (الوزن = السقف − النصاب)</label><input id="sCeiling" type="number" min="1" class="form-control" value="${st.ceiling}"></div></div>
+      <div class="row g-2 mb-3">
+        <div class="col"><label class="form-label">أقصى احتياط يومياً</label><input id="sDaily" type="number" min="1" class="form-control" value="${st.maxCoverPerDay}"></div>
+        <div class="col"><label class="form-label">أقصى احتياط أسبوعياً</label><input id="sWeekly" type="number" min="1" class="form-control" value="${st.maxCoverPerWeek}"></div>
+        <div class="col"><label class="form-label">أقصى مجموع اليوم (حصص + احتياط)</label><input id="sDayTotal" type="number" min="1" class="form-control" value="${st.maxDayTotal}"></div></div>
+      <label class="form-label">تاريخ بداية الفصل <span class="text-secondary small">(تغييره يبدأ رصيد الجميع من صفر)</span></label><input id="sTerm" type="date" class="form-control mb-3" value="${esc(st.termStart)}">
       <button class="btn btn-primary" style="background:var(--brand);border-color:var(--brand)" onclick="saveSettings()">حفظ الإعدادات</button>
     </div></div></div>
     <div class="col-lg-6">
       <div class="card mb-3"><div class="card-header"><h3 class="card-title">استيراد الجدول من Excel</h3></div><div class="card-body">
         <p class="text-secondary">نزّل القالب، واملأه بجدول المعلمين (صف لكل معلم في كل يوم)، ثم ارفعه هنا. سيُحدَّث المعلمون الموجودون بنفس الاسم.</p>
         <div class="d-flex flex-wrap gap-2"><button class="btn" onclick="downloadTemplate()"><i class="ti ti-download"></i> تنزيل القالب</button>
-        <label class="btn btn-outline-primary mb-0"><i class="ti ti-upload"></i> رفع ملف Excel<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="importExcel(this.files[0])"></label></div>
+        <label class="btn btn-outline-primary mb-0"><i class="ti ti-upload"></i> رفع ملف Excel<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="importExcel(this.files[0]); this.value=''"></label></div>
       </div></div>
       <div class="card mb-3"><div class="card-header"><h3 class="card-title">النسخ الاحتياطي</h3></div><div class="card-body d-flex flex-wrap gap-2">
         <button class="btn" onclick="backup()"><i class="ti ti-database-export"></i> تنزيل نسخة احتياطية</button>
@@ -466,8 +593,12 @@ function renderSettings(){
     </div></div>`;
 }
 async function saveSettings(){
-  Object.assign(S.settings, { schoolName: $('#sSchool').value.trim(), principal: $('#sPrincipal').value.trim(), classes: $('#sClasses').value,
-    periods: Math.max(1, +$('#sPeriods').value || 7), maxDaily: Math.max(1, +$('#sDaily').value || 2), maxWeekly: Math.max(1, +$('#sWeekly').value || 6) });
+  const termStart = $('#sTerm').value, newTerm = termStart !== S.settings.termStart;
+  if (newTerm && !confirm('بدء فصل جديد: يُحتسب الاحتياط من هذا التاريخ فقط، وتُصفَّر تعديلات الرصيد. متابعة؟')) return;
+  if (newTerm) S.teachers.forEach(t => t.adjustment = 0);
+  Object.assign(S.settings, { schoolName: $('#sSchool').value.trim(), principal: $('#sPrincipal').value.trim(), classes: $('#sClasses').value, termStart,
+    periods: Math.max(1, +$('#sPeriods').value || 7), ceiling: Math.max(1, +$('#sCeiling').value || 24), maxCoverPerDay: Math.max(1, +$('#sDaily').value || 1),
+    maxCoverPerWeek: Math.max(1, +$('#sWeekly').value || 3), maxDayTotal: Math.max(1, +$('#sDayTotal').value || 5) });
   S.teachers.forEach(t => t.tt = t.tt.map(normRow));
   await persist(() => Store.saveSettings()); if (Store.mode === 'firebase') await persist(() => Promise.all(S.teachers.map(t => Store.saveTeacher(t))));
   $('#hdrSchool').textContent = S.settings.schoolName; toast('تم حفظ الإعدادات');
@@ -478,22 +609,60 @@ function downloadTemplate(){
   const src = S.teachers.length ? S.teachers : [{ name: 'مثال: أحمد سالم', subject: 'English', exempt: false, tt: DAYS.map(() => ['7/1', '', '7/2', '', '', '7/3', ''].slice(0, P())) }];
   src.forEach(t => DAYS.forEach((d, i) => rows.push([t.name, t.subject, t.exempt ? 'نعم' : '', d, ...t.tt[i]])));
   const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 22 }, { wch: 14 }, { wch: 6 }, { wch: 10 }];
+  // خلايا الحصص بتنسيق "نص" حتى لا يحوّل Excel الصف 7/1 إلى تاريخ
+  for (let r = 1; r < rows.length; r++) for (let c = 4; c < 4 + P(); c++) ws[XLSX.utils.encode_cell({ r, c })].z = '@';
   const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; XLSX.utils.book_append_sheet(wb, ws, 'الجدول'); XLSX.writeFile(wb, 'قالب-جدول-المعلمين.xlsx');
 }
+// توحيد الكتابة: "الإثنين" = "الاثنين"، والأرقام العربية ٧/١ = 7/1
+const normDay = s => String(s).replace(/[أإآ]/g, 'ا').replace(/\s+/g, '');
+const normCls = s => String(s ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s*\/\s*/g, '/').trim();
 async function importExcel(file){
   if (!file) return;
   try {
-    const wb = XLSX.read(await file.arrayBuffer()); const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
-    const hdr = rows[0].map(x => String(x).trim()); const iN = hdr.indexOf('المعلم'), iS = hdr.indexOf('المادة'), iE = hdr.indexOf('معفى'), iD = hdr.indexOf('اليوم');
+    // raw: يمنع تحويل "7/1" إلى تاريخ عند قراءة ملفات CSV
+    const isCsv = /\.csv$/i.test(file.name);
+    const wb = isCsv ? XLSX.read(await file.text(), { type: 'string', raw: true }) : XLSX.read(await file.arrayBuffer());
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+    const hdr = (rows[0] || []).map(x => String(x).trim()); const iN = hdr.indexOf('المعلم'), iS = hdr.indexOf('المادة'), iE = hdr.indexOf('معفى'), iD = hdr.indexOf('اليوم');
     if (iN < 0 || iD < 0) throw new Error('القالب يجب أن يحتوي عمودي "المعلم" و"اليوم"');
     const firstP = hdr.findIndex(h => /^ح\s*1$/.test(h)); if (firstP < 0) throw new Error('لم أجد عمود ح1');
-    let added = 0, updated = 0; const seen = {};
-    rows.slice(1).forEach(r => { const name = String(r[iN]).trim(); const di = DAYS.indexOf(String(r[iD]).trim()); if (!name || di < 0) return;
-      let t = S.teachers.find(x => x.name === name);
-      if (!t){ t = { id: uid(), name, subject: '', exempt: false, tt: emptyTT() }; S.teachers.push(t); added++; } else if (!seen[name]) updated++;
-      if (!seen[name]){ t.tt = emptyTT(); seen[name] = 1; }
-      if (iS >= 0 && r[iS]) t.subject = String(r[iS]).trim(); if (iE >= 0) t.exempt = /نعم|yes|1|true/i.test(String(r[iE]));
-      for (let p = 0; p < P(); p++) t.tt[di][p] = String(r[firstP + p] ?? '').trim(); });
+
+    // 1) قراءة الملف كاملاً والتحقق منه قبل تغيير أي شيء
+    const known = new Set(classList()), found = {}, dates = [], badDays = [], unknown = new Set();
+    rows.slice(1).forEach((r, i) => {
+      const name = String(r[iN]).trim(); if (!name) return;
+      const di = DAYS.map(normDay).indexOf(normDay(r[iD])); if (di < 0){ badDays.push(`سطر ${i + 2}: "${r[iD]}"`); return; }
+      const f = found[name] ||= { tt: emptyTT(), subject: '', exempt: false };
+      if (iS >= 0 && r[iS]) f.subject = String(r[iS]).trim();
+      if (iE >= 0 && /نعم|yes|1|true/i.test(String(r[iE]))) f.exempt = true;
+      for (let p = 0; p < P(); p++){
+        const v = r[firstP + p];
+        if (typeof v === 'number'){ dates.push(`سطر ${i + 2}، ح${p + 1}`); continue; }
+        const c = normCls(v); f.tt[di][p] = c; if (c && !known.has(c)) unknown.add(c);
+      }
+    });
+    if (dates.length) throw new Error(`Excel حوّل بعض الصفوف إلى تاريخ أو رقم (${dates.slice(0, 3).join(' | ')}). اجعل الخلايا بتنسيق "نص" ثم أعد كتابتها`);
+    if (badDays.length) throw new Error('اسم يوم غير معروف — ' + badDays.slice(0, 3).join(' | '));
+    const names = Object.keys(found); if (!names.length) throw new Error('لا توجد بيانات معلمين في الملف');
+
+    const warn = [];
+    if (unknown.size) warn.push('صفوف غير موجودة في الإعدادات: ' + [...unknown].slice(0, 10).join('، '));
+    const taken = {};
+    names.forEach(n => found[n].tt.forEach((row, d) => row.forEach((c, p) => { if (!c) return; const k = `${DAYS[d]} ح${p + 1} (${c})`; (taken[k] ||= []).push(n); })));
+    const clash = Object.entries(taken).filter(([, v]) => v.length > 1);
+    if (clash.length) warn.push(`صف مع أكثر من معلم في نفس الحصة (${clash.length}):\n` + clash.slice(0, 5).map(([k, v]) => `${k}: ${v.join(' + ')}`).join('\n'));
+    if (warn.length && !confirm('تنبيه:\n' + warn.join('\n\n') + '\n\nهل تريد الاستيراد رغم ذلك؟')) return;
+
+    // 2) التطبيق (الرصيد مرتبط بمعرّف المعلم، فيبقى عند استيراد جدول جديد)
+    let added = 0, updated = 0; const fresh = [];
+    names.forEach(name => { const f = found[name]; let t = S.teachers.find(x => x.name === name); const oldWeight = t && weightOf(t);
+      if (!t){ t = { id: uid(), name, subject: '', exempt: false, tt: emptyTT() }; S.teachers.push(t); fresh.push(t); added++; } else updated++;
+      t.tt = f.tt; if (f.subject) t.subject = f.subject; if (iE >= 0) t.exempt = f.exempt;
+      if (oldWeight) reweigh(t, oldWeight); });
+    const gone = S.teachers.filter(t => !found[t.name]);
+    if (gone.length && confirm(`معلمون في المنصة وليسوا في الملف (${gone.length}):\n${gone.slice(0, 12).map(t => t.name).join('، ')}\n\nموافق = حذفهم ، إلغاء = إبقاؤهم`))
+      S.teachers = S.teachers.filter(t => found[t.name]);
+    if (termDays().length) fresh.map(t => [t, levelTarget(t, termDays(), fresh)]).forEach(([t, a]) => { if (a !== null) t.adjustment = a; });
     await persist(() => Store.replaceAll()); toast(`تم الاستيراد: ${added} معلم جديد، ${updated} محدَّث`); renderSettings();
   } catch(e){ toast('خطأ في الاستيراد: ' + e.message, 'danger'); }
 }
