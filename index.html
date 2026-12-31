@@ -2,45 +2,113 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d3b66">
 <title>منصة الحصص الاحتياطية</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.0.0-beta20/dist/css/tabler.rtl.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
 <style>
-  :root{--tblr-font-sans-serif:'Tajawal',system-ui,sans-serif;--brand:#1f6f5c;--brand2:#2a9d82}
-  body{font-family:'Tajawal',system-ui,sans-serif;background:#f3f5f9}
-  .brandbar{background:linear-gradient(120deg,var(--brand),var(--brand2));color:#fff}
-  .brandbar .nav-link{color:rgba(255,255,255,.8);border-radius:10px;padding:.5rem .9rem;font-weight:500}
-  .brandbar .nav-link.active,.brandbar .nav-link:hover{background:rgba(255,255,255,.18);color:#fff}
-  .card{border-radius:14px;border:0;box-shadow:0 1px 3px rgba(16,24,40,.06),0 1px 2px rgba(16,24,40,.04)}
-  .stat{font-size:1.9rem;font-weight:800;line-height:1}
+  /* ثيم رسمي: كحلي مع خط ذهبي */
+  :root{--tblr-font-sans-serif:'Tajawal',system-ui,sans-serif;--brand:#0d3b66;--brand-dark:#082a4a;--brand2:#14528c;--gold:#b08a3e;--line:#c5cfdb;--page:#eef1f5;--ink:#14212e}
+  html{font-size:18px}
+  body{font-family:'Tajawal',system-ui,sans-serif;background:var(--page);color:var(--ink);font-size:1rem;line-height:1.6;letter-spacing:0}
+  .btn,.form-control,.form-select,.form-label,.table,.nav-link,.list-group-item,.badge,.alert{font-size:1rem}
+  .btn-sm,.form-control-sm,.form-select-sm{font-size:.95rem}
+  .small{font-size:.875rem}
+  h2{font-size:1.45rem;font-weight:800;color:var(--brand)}
+  h3{font-weight:800;color:var(--brand)}
+  .card{border:1px solid var(--line);border-radius:6px;box-shadow:none}
+  .card-header{background:#f4f7fb;border-top:3px solid var(--brand);border-bottom:1px solid var(--line);border-radius:5px 5px 0 0}
+  .card-title{font-size:1.15rem;font-weight:800;color:var(--brand)}
+  .btn{border-radius:4px;font-weight:700}
+  .form-control,.form-select{border-radius:4px;border-color:#9fb0c3}
+  .table thead th{font-size:.95rem;font-weight:800;letter-spacing:0;text-transform:none;background:#e3eaf3;color:var(--brand);border-bottom:2px solid var(--brand)}
+  .table td{border-color:var(--line)}
+  .badge{font-weight:700}
+  td .badge.fs-5{font-size:1.1rem !important}
+  #toast.alert{background:#fff}
+  .device-pin{font-size:2.6rem;font-weight:800;letter-spacing:.2em;color:var(--brand)}
+  .device-pin-input{width:11rem;text-align:center;font-size:1.3rem !important;font-weight:700;letter-spacing:.2em;direction:ltr}
+  a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+  .gov-top{background:#fff;border-bottom:3px solid var(--gold)}
+  .gov-emblem{width:56px;height:56px;flex:0 0 56px;border-radius:50%;background:var(--brand);color:#fff;border:3px double var(--gold);display:flex;align-items:center;justify-content:center;font-size:28px}
+  .gov-school{font-size:1.35rem;font-weight:800;color:var(--brand);line-height:1.3}
+  .gov-nav{background:var(--brand)}
+  .gov-nav .nav-link{display:flex;align-items:center;gap:.45rem;color:#dbe6f3;padding:.75rem 1.3rem;font-weight:700;border-bottom:4px solid transparent}
+  .gov-nav .nav-link.active,.gov-nav .nav-link:hover{background:var(--brand-dark);color:#fff;border-bottom-color:var(--gold)}
+  .stat{font-size:2.1rem;font-weight:800;line-height:1.1}
   .view{display:none}.view.active{display:block}
   .slot-unassigned{background:#fff1f1}
   .tt-grid input{min-width:58px;text-align:center;padding:.3rem}
   .tt-grid td,.tt-grid th{padding:.25rem;text-align:center;vertical-align:middle}
-  .mdl{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:1050;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:2rem 1rem}
+  .mdl{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:1050;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:2rem 1rem}
   .mdl.hidden{display:none}
-  .mdl-box{background:#fff;border-radius:16px;max-width:900px;width:100%;padding:1.5rem}
+  .mdl-box{background:#fff;border-radius:6px;border-top:4px solid var(--brand);max-width:1000px;width:100%;padding:1.5rem}
   #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:2000;display:none}
-  .bar{height:8px;border-radius:6px;background:var(--brand2)}
+  .bar{height:8px;border-radius:2px;background:var(--brand2)}
   .demo-banner{background:#fff7e6;border-bottom:1px solid #ffd591;font-size:.9rem}
+
+  /* ---------- الهاتف ---------- */
+  @media (max-width:767.98px){
+    html{font-size:16px}
+    body{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+    .gov-emblem{width:44px;height:44px;flex-basis:44px;font-size:22px}
+    .gov-school{font-size:1.05rem}
+    .gov-nav{position:fixed;left:0;right:0;bottom:0;z-index:1030;padding-bottom:env(safe-area-inset-bottom);border-top:2px solid var(--gold)}
+    .gov-nav nav{display:grid !important;grid-template-columns:repeat(5,1fr);padding:0}
+    .gov-nav .nav-link{flex-direction:column;justify-content:center;gap:0;min-height:62px;padding:.35rem .1rem;font-size:.8rem;text-align:center;border-bottom:0;border-top:3px solid transparent}
+    .gov-nav .nav-link i{font-size:1.35rem}
+    .gov-nav .nav-link.active{border-top-color:var(--gold)}
+    .gov-nav .extra{display:none}
+    #toast{bottom:84px;width:max-content;max-width:92vw}
+    .btn,.form-control,.form-select{min-height:44px}
+    .btn-icon{min-width:44px}
+    main h2{width:100%}
+    #view-today input[type=date]{width:auto !important;flex:1 1 0;min-width:0}
+    #view-today .col-6 .card{height:100%;padding:.6rem !important}
+    #view-today .col-6 .card i{font-size:24px !important}
+    #view-today .col-6 .card .d-flex{gap:.5rem !important}
+    #view-today .col-6 .stat{font-size:1.5rem}
+    #view-today .col-6 .text-secondary{font-size:.85rem;line-height:1.3}
+    .card-footer .btn{flex:1 1 100%}
+    /* الجداول تتحول إلى بطاقات */
+    .card .table-responsive{overflow:visible}
+    .card-table thead{display:none}
+    .card-table,.card-table tbody,.card-table tr,.card-table td{display:block;width:100%}
+    .card-table tbody{padding:.6rem}
+    .card-table tr{border:1px solid var(--line);border-radius:6px;margin-bottom:.6rem;background:#fff}
+    .card-table tr:last-child{margin-bottom:0}
+    .card-table tr.slot-unassigned{background:#fff1f1}
+    .card .card-table tr td{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.35rem .75rem;padding:.5rem .75rem;border:0;border-bottom:1px solid #e6ebf1;text-align:start;white-space:normal}
+    .card .card-table tr td:last-child{border-bottom:0}
+    .card .card-table tr td:empty{display:none}
+    .card-table td[data-label]:not([data-label=""])::before{content:attr(data-label);font-weight:800;color:var(--brand)}
+    .card .card-table tr td[colspan]{justify-content:center;text-align:center}
+    .card-table td .form-select{flex:1 1 12rem;min-width:0}
+    .card-table td .bar{max-width:50%}
+    .mdl{padding:0}
+    .mdl-box{border-radius:0;min-height:100%;padding:1rem .5rem}
+    .tt-grid{font-size:.8rem}
+    .tt-grid td,.tt-grid th{padding:.1rem}
+    .tt-grid .form-control{min-width:36px;min-height:40px;padding:0;font-size:.85rem}
+  }
   /* export sheet */
   #exportSheet{position:fixed;left:-10000px;top:0;width:794px;background:#fff;padding:36px 40px;font-family:'Tajawal',sans-serif;color:#111}
   #exportSheet h1{font-size:26px;margin:0 0 4px;font-weight:800;color:var(--brand)}
   #exportSheet table{width:100%;border-collapse:collapse;font-size:17px;margin-top:16px}
   #exportSheet th{background:var(--brand);color:#fff;padding:10px;border:1px solid var(--brand)}
   #exportSheet td{padding:9px 10px;border:1px solid #cfd8dc;text-align:center}
-  #exportSheet tr:nth-child(even) td{background:#f3f8f6}
-  .login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--brand),var(--brand2))}
+  #exportSheet tr:nth-child(even) td{background:#f2f5f9}
+  .login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1rem;background:var(--brand-dark)}
 </style>
 </head>
 <body>
 
 <!-- Login -->
 <div id="loginScreen" class="login-wrap" style="display:none">
-  <div class="card p-4" style="width:380px">
+  <div class="card p-4" style="width:100%;max-width:440px">
     <div class="text-center mb-3"><i class="ti ti-calendar-repeat" style="font-size:44px;color:var(--brand)"></i>
       <h2 class="mt-2 mb-0">منصة الحصص الاحتياطية</h2><div class="text-secondary">اعتماد الجهاز</div></div>
     <div id="deviceMsg" class="text-center"></div>
@@ -52,23 +120,25 @@
   <div id="demoBanner" class="demo-banner px-3 py-2 text-center" style="display:none">
     <i class="ti ti-info-circle"></i> وضع تجريبي: البيانات محفوظة في هذا المتصفح فقط. ضع رابطي Neon في الملف لحفظها على السحابة.
   </div>
-  <header class="brandbar">
-    <div class="container-xl py-3 d-flex flex-wrap align-items-center gap-3">
-      <div class="d-flex align-items-center gap-2 me-auto">
-        <i class="ti ti-calendar-repeat" style="font-size:30px"></i>
-        <div><div class="fw-bold fs-3" id="hdrSchool">منصة الحصص الاحتياطية</div><div class="small opacity-75">إدارة حصص الاحتياط</div></div>
+  <header>
+    <div class="gov-top">
+      <div class="container-fluid px-3 px-lg-4 py-2 d-flex align-items-center gap-3">
+        <div class="gov-emblem"><i class="ti ti-school"></i></div>
+        <div><div class="gov-school" id="hdrSchool">منصة الحصص الاحتياطية</div><div class="small text-secondary">سلطنة عُمان · نظام إدارة حصص الاحتياط</div></div>
       </div>
-      <nav class="d-flex flex-wrap gap-1" id="nav">
-        <a class="nav-link active" data-view="today" href="#today"><i class="ti ti-layout-dashboard"></i> اليوم</a>
-        <a class="nav-link" data-view="teachers" href="#teachers"><i class="ti ti-users"></i> المعلمون والجدول</a>
-        <a class="nav-link" data-view="history" href="#history"><i class="ti ti-history"></i> السجل</a>
-        <a class="nav-link" data-view="stats" href="#stats"><i class="ti ti-chart-bar"></i> الإحصاءات</a>
-        <a class="nav-link" data-view="settings" href="#settings"><i class="ti ti-settings"></i> الإعدادات</a>
+    </div>
+    <div class="gov-nav">
+      <nav class="container-fluid px-lg-4 d-flex flex-wrap" id="nav">
+        <a class="nav-link active" data-view="today" href="#today"><i class="ti ti-layout-dashboard"></i> <span>اليوم</span></a>
+        <a class="nav-link" data-view="teachers" href="#teachers"><i class="ti ti-users"></i> <span>المعلمون<span class="extra"> والجدول</span></span></a>
+        <a class="nav-link" data-view="history" href="#history"><i class="ti ti-history"></i> <span>السجل</span></a>
+        <a class="nav-link" data-view="stats" href="#stats"><i class="ti ti-chart-bar"></i> <span>الإحصاءات</span></a>
+        <a class="nav-link" data-view="settings" href="#settings"><i class="ti ti-settings"></i> <span>الإعدادات</span></a>
       </nav>
     </div>
   </header>
 
-  <main class="container-xl py-4">
+  <main class="container-fluid px-3 px-lg-4 py-3">
     <section id="view-today" class="view active"></section>
     <section id="view-teachers" class="view"></section>
     <section id="view-history" class="view"></section>
@@ -359,7 +429,7 @@ function renderToday(){
   <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
     <h2 class="m-0 me-auto">${arDate(currentDate)}</h2>
     <button class="btn btn-icon" onclick="shiftDate(-1)" title="اليوم السابق"><i class="ti ti-chevron-right"></i></button>
-    <input type="date" class="form-control" style="width:170px" value="${currentDate}" onchange="setDate(this.value)">
+    <input type="date" class="form-control" style="width:200px" value="${currentDate}" onchange="setDate(this.value)">
     <button class="btn btn-icon" onclick="shiftDate(1)" title="اليوم التالي"><i class="ti ti-chevron-left"></i></button>
     <button class="btn" onclick="setDate(todayStr())">اليوم</button>
   </div>
@@ -374,7 +444,7 @@ function renderToday(){
         <i class="ti ${i}" style="font-size:32px;color:${c}"></i><div><div class="stat" style="color:${c}">${v}</div><div class="text-secondary">${l}</div></div></div></div></div>`).join('')}
   </div>
   <div class="row g-3">
-    <div class="col-lg-4">
+    <div class="col-lg-4 col-xxl-3">
       <div class="card"><div class="card-header"><h3 class="card-title"><i class="ti ti-user-minus"></i> الغياب</h3></div>
         <div class="card-body">
           <label class="form-label">المعلم الغائب</label>
@@ -394,7 +464,7 @@ function renderToday(){
         </div>
       </div>
     </div>
-    <div class="col-lg-8">
+    <div class="col-lg-8 col-xxl-9">
       <div class="card"><div class="card-header flex-wrap gap-2"><h3 class="card-title me-auto"><i class="ti ti-arrows-exchange"></i> جدول الاحتياط</h3>
         <button class="btn btn-sm" onclick="redistribute()" ${!day.slots.length ? 'disabled' : ''}><i class="ti ti-refresh"></i> إعادة التوزيع التلقائي</button>
         <button class="btn btn-sm" onclick="resetManual()" ${!day.slots.some(s => s.manual) ? 'disabled' : ''}><i class="ti ti-eraser"></i> إلغاء التعديلات اليدوية</button></div>
@@ -574,6 +644,13 @@ function renderSettings(){
   const st = S.settings;
   $('#view-settings').innerHTML = `<h2 class="mb-3">الإعدادات</h2>
   <div class="row g-3">
+    ${Store.mode === 'cloud' ? `<div class="col-12"><div class="card"><div class="card-header"><h3 class="card-title">اعتماد جهاز جديد</h3></div><div class="card-body">
+        <p class="text-secondary">افتح المنصة على الجهاز الجديد، ثم اكتب هنا الرقم الظاهر على شاشته.</p>
+        <form class="d-flex flex-wrap gap-2" onsubmit="approveDevice(event)">
+          <input id="sPin" class="form-control device-pin-input" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="000000" aria-label="رقم الاعتماد">
+          <button class="btn btn-primary" style="background:var(--brand);border-color:var(--brand)"><i class="ti ti-device-mobile-check"></i> اعتماد الجهاز</button>
+        </form>
+      </div></div></div>` : ''}
     <div class="col-lg-6"><div class="card"><div class="card-header"><h3 class="card-title">بيانات المدرسة وقواعد التوزيع</h3></div><div class="card-body">
       <label class="form-label">اسم المدرسة</label><input id="sSchool" class="form-control mb-2" value="${esc(st.schoolName)}">
       <label class="form-label">اسم مدير المدرسة (يظهر في الجدول المصدَّر)</label><input id="sPrincipal" class="form-control mb-2" value="${esc(st.principal)}">
@@ -604,6 +681,17 @@ function renderSettings(){
         <div class="w-100 small text-secondary mt-1">وضع الحفظ الحالي: <b>${Store.mode === 'cloud' ? 'Neon (سحابي)' : 'محلي (تجريبي)'}</b></div>
       </div></div>
     </div></div>`;
+}
+async function approveDevice(e){
+  e.preventDefault();
+  const pin = normCls($('#sPin').value).replace(/\s/g, '');
+  if (!/^\d{6}$/.test(pin)) return toast('اكتب الرقم المكوّن من 6 خانات', 'danger');
+  if (!confirm('سيتمكن الجهاز صاحب الرقم ' + pin + ' من قراءة كل البيانات وتعديلها. متابعة؟')) return;
+  try {
+    const r = await rpc('ihtiyat_approve_device', { device_pin: pin });
+    if (!r.ok) return toast('لا يوجد جهاز ينتظر بهذا الرقم', 'danger');
+    $('#sPin').value = ''; toast('تم اعتماد الجهاز (' + (r.name || 'جهاز') + ')');
+  } catch(err){ console.error(err); toast('تعذر الاعتماد: ' + err.message, 'danger'); }
 }
 async function saveSettings(){
   const termStart = $('#sTerm').value, newTerm = termStart !== S.settings.termStart;
@@ -709,6 +797,11 @@ function render(){
   $('#hdrSchool').textContent = S.settings.schoolName || 'منصة الحصص الاحتياطية'; renders[view]();
 }
 window.addEventListener('hashchange', render);
+// على الهاتف تظهر الجداول كبطاقات: تأخذ كل خانة عنوان عمودها
+new MutationObserver(() => document.querySelectorAll('main table.card-table').forEach(t => {
+  const heads = [...t.querySelectorAll('thead th')].map(h => h.textContent.trim());
+  t.querySelectorAll('tbody tr').forEach(r => [...r.children].forEach((td, i) => { if (!td.hasAttribute('colspan')) td.dataset.label = heads[i] || ''; }));
+})).observe($('main'), { childList: true, subtree: true });
 
 /* ================= التشغيل (دخول تلقائي بدون كلمة مرور) =================
    لكل جهاز مفتاح سري محفوظ في متصفحه. الأجهزة المعتمدة فقط
@@ -727,15 +820,37 @@ async function copyText2(text){ try { await navigator.clipboard.writeText(text);
         <button class="btn w-100" onclick="location.reload()">إعادة المحاولة</button>`);
       return;
     }
-    const code = await deviceCode();
-    const sql = `insert into private.devices (code, note) values ('${code}', 'admin') on conflict do nothing;`;
-    showDevice(`<div class="mb-2">هذا الجهاز غير معتمد بعد.</div>
-      <div class="small text-secondary mb-2">انسخ أمر الاعتماد، والصقه في SQL Editor بموقع Neon ثم اضغط Run.</div>
-      <code class="d-block p-2 bg-light rounded mb-2" dir="ltr" style="word-break:break-all">${code}</code>
-      <button class="btn btn-primary w-100" style="background:var(--brand);border-color:var(--brand)" onclick="copyText2(this.dataset.sql)" data-sql="${esc(sql)}">نسخ أمر الاعتماد</button>
-      <button class="btn w-100 mt-2" onclick="location.reload()">تحديث بعد الإضافة</button>`);
+    await waitApproval();
   }
 })();
+
+const deviceName = () => { const u = navigator.userAgent;
+  return /iPhone/.test(u) ? 'آيفون' : /iPad/.test(u) ? 'آيباد' : /Android/.test(u) ? 'أندرويد' : /Windows/.test(u) ? 'ويندوز' : /Mac/.test(u) ? 'ماك' : 'جهاز آخر'; };
+async function waitApproval(){
+  const code = await deviceCode();
+  const sql = `insert into private.devices (code, note) values ('${code}', 'admin') on conflict do nothing;`;
+  showDevice(`<div class="mb-2">هذا الجهاز غير معتمد بعد.</div>
+    <div id="pinBox" class="mb-2" aria-live="polite"><div class="text-secondary">جارٍ طلب رقم الاعتماد…</div></div>
+    <button class="btn w-100" onclick="location.reload()">تحديث</button>
+    <details class="mt-3"><summary class="small text-secondary">لا يوجد لديك جهاز معتمد؟</summary>
+      <div class="small text-secondary my-2">انسخ أمر الاعتماد، والصقه في SQL Editor بموقع Neon ثم اضغط Run.</div>
+      <code class="d-block p-2 bg-light rounded mb-2" dir="ltr" style="word-break:break-all">${code}</code>
+      <button class="btn w-100" onclick="copyText2(this.dataset.sql)" data-sql="${esc(sql)}">نسخ أمر الاعتماد</button>
+    </details>`);
+  // يسأل كل 5 ثوانٍ لمدة 10 دقائق، ثم يتوقف حتى لا تبقى القاعدة مستيقظة
+  const until = Date.now() + 10 * 60000;
+  const ask = async () => {
+    try {
+      const r = await rpc('ihtiyat_request_device', { device_name: deviceName() });
+      if (r.approved) return location.reload();
+      $('#pinBox').innerHTML = `<div class="device-pin" dir="ltr">${esc(r.pin)}</div>
+        <div class="small text-secondary">في جهازك المعتمد افتح «الإعدادات»، واكتب هذا الرقم في «اعتماد جهاز جديد». ستفتح المنصة هنا تلقائياً.</div>`;
+    } catch(e){ console.error(e); $('#pinBox').innerHTML = '<div class="small text-danger">تعذر طلب رقم الاعتماد. اضغط تحديث.</div>'; }
+    if (Date.now() < until) setTimeout(ask, 5000);
+    else $('#pinBox').innerHTML = '<div class="small text-secondary">انتهت مهلة الانتظار. اضغط تحديث للحصول على رقم.</div>';
+  };
+  await ask();
+}
 </script>
 </body>
 </html>
